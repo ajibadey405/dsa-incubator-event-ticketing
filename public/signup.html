@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Sign up</title>
+    <link rel="stylesheet" href="./css/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <nav class="nav">
+        <a href="./index.html" class="brand">Ticketing</a>
+      </nav>
+    </header>
+
+    <main class="page-wrap">
+      <section class="filters-panel" style="max-width: 520px; margin: 0 auto;">
+        <h1>Sign up</h1>
+        <form id="signup-form">
+          <label class="field-label">
+            Name
+            <input id="signup-name" type="text" required />
+          </label>
+          <label class="field-label">
+            Email
+            <input id="signup-email" type="email" required />
+          </label>
+          <label class="field-label">
+            Password
+            <input id="signup-password" type="password" minlength="8" required />
+          </label>
+          <label class="field-label">
+            Role
+            <select id="signup-role">
+              <option value="attendee">Attendee</option>
+              <option value="organizer">Organizer</option>
+            </select>
+          </label>
+          <button type="submit" class="primary-button">Create account</button>
+        </form>
+        <p id="signup-status" aria-live="polite"></p>
+        <p>Already have an account? <a href="./login.html">Log in</a></p>
+      </section>
+    </main>
+
+    <script type="module" src="./js/pages/signup.js"></script>
+  </body>
+</html>

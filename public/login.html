@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Login</title>
+    <link rel="stylesheet" href="./css/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <nav class="nav">
+        <a href="./index.html" class="brand">Ticketing</a>
+      </nav>
+    </header>
+
+    <main class="page-wrap">
+      <section class="filters-panel" style="max-width: 480px; margin: 0 auto;">
+        <h1>Login</h1>
+        <form id="login-form">
+          <label class="field-label">
+            Email
+            <input id="login-email" type="email" required />
+          </label>
+          <label class="field-label">
+            Password
+            <input id="login-password" type="password" required />
+          </label>
+          <button type="submit" class="primary-button">Login</button>
+        </form>
+        <p id="login-status" aria-live="polite"></p>
+        <p>
+          No account? <a href="./signup.html">Create one</a>
+        </p>
+      </section>
+    </main>
+
+    <script type="module" src="./js/pages/login.js"></script>
+  </body>
+</html>

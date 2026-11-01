@@ -1,0 +1,233 @@
+import { createServer, request as httpRequest } from 'node:http';
+import { readFile, stat } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createRouter } from './router.js';
+import { SQLiteRepository } from '../repositories/sqlite.js';
+import { createApi } from './api.js';
+import { createAuthRoutes } from '../routes/auth.js';
+import { requireUser, requireRole } from './guards.js';
+import { verifyToken } from '../lib/token.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const publicDir = path.resolve(__dirname, '../../public');
+
+function sendJson(response, statusCode, payload) {
+  const body = JSON.stringify(payload);
+  response.statusCode = statusCode;
+  response.setHeader('Content-Type', 'application/json; charset=utf-8');
+  response.setHeader('Content-Length', Buffer.byteLength(body));
+  response.end(body);
+}
+
+function safeJoin(baseDir, requestPath) {
+  const normalized = requestPath.replace(/^[/\\]+/, '');
+  return path.resolve(baseDir, normalized);
+}
+
+async function serveStaticFile(requestPath, response) {
+  const safePath = safeJoin(publicDir, requestPath);
+  const relative = path.relative(publicDir, safePath);
+
+  if (relative.startsWith('..') || path.isAbsolute(relative)) {
+    sendJson(response, 403, { error: { code: 'FORBIDDEN', message: 'Access denied.' } });
+    return;
+  }
+
+  try {
+    await stat(safePath);
+  } catch {
+    sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'File not found.' } });
+    return;
+  }
+
+  try {
+    const content = await readFile(safePath);
+    const type = safePath.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/octet-stream';
+    response.statusCode = 200;
+    response.setHeader('Content-Type', type);
+    response.setHeader('Content-Length', content.length);
+    response.end(content);
+  } catch {
+    sendJson(response, 500, { error: { code: 'SERVER_ERROR', message: 'Failed to read file.' } });
+  }
+}
+
+async function readJsonRequestBody(request) {
+  const chunks = [];
+
+  for await (const chunk of request) {
+    chunks.push(Buffer.from(chunk));
+  }
+
+  if (chunks.length === 0) {
+    return {};
+  }
+
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw Object.assign(new Error('Invalid JSON body.'), { code: 'BAD_REQUEST', statusCode: 400 });
+  }
+}
+
+function hasTraversalAttempt(rawUrl = '/') {
+  const normalized = String(rawUrl || '/');
+  const decoded = (() => {
+    try {
+      return decodeURIComponent(normalized);
+    } catch {
+      return normalized;
+    }
+  })();
+
+  const candidates = [normalized, decoded, normalized.replace(/%2f/gi, '/').replace(/%2e/gi, '.')];
+
+  return candidates.some((candidate) => {
+    const pathPart = String(candidate || '/').split('?')[0];
+    const segments = pathPart.split('/');
+    return segments.includes('..') || pathPart.includes('/../') || pathPart.includes('..\\') || pathPart.includes('%2e%2e');
+  });
+}
+
+async function resolveRequestUser(request, repository) {
+  const authHeader = request.headers.authorization || request.headers.Authorization;
+  if (typeof authHeader === 'string') {
+    const match = authHeader.match(/^Bearer\s+(.+)$/i);
+    if (match) {
+      try {
+        const payload = verifyToken(match[1]);
+        const user = await repository.getUserById(payload.sub);
+        if (user) {
+          request.user = user;
+          return;
+        }
+      } catch {
+        request.user = null;
+      }
+    }
+  }
+
+  const legacyUserId = request.headers['x-user-id'] || request.headers['X-User-Id'];
+  if (typeof legacyUserId === 'string' && legacyUserId.trim()) {
+    const user = await repository.getUserById(legacyUserId);
+    request.user = user || { id: legacyUserId, role: 'attendee' };
+    return;
+  }
+
+  request.user = null;
+}
+
+export function createApp() {
+  const repository = new SQLiteRepository();
+  const api = createApi(repository);
+  const authRoutes = createAuthRoutes(repository);
+  const router = createRouter([
+    { method: 'GET', path: '/health', handler: (_req, res) => sendJson(res, 200, { status: 'ok' }) },
+    { method: 'POST', path: '/auth/signup', handler: authRoutes.signup },
+    { method: 'POST', path: '/auth/login', handler: authRoutes.login },
+    { method: 'GET', path: '/auth/me', handler: requireUser(authRoutes.me, repository) },
+    { method: 'POST', path: '/events', handler: requireRole(['organizer'], api.createEvent, repository) },
+    { method: 'POST', path: '/events/:eventId/tiers', handler: requireRole(['organizer'], api.createTier, repository) },
+    { method: 'POST', path: '/events/:eventId/publish', handler: requireRole(['organizer'], api.publishEvent, repository) },
+    { method: 'GET', path: '/events', handler: api.searchEvents },
+    { method: 'GET', path: '/bookings', handler: requireRole(['attendee'], api.listBookings, repository) },
+    { method: 'POST', path: '/bookings', handler: requireRole(['attendee'], api.createBooking, repository) },
+    { method: 'POST', path: '/bookings/:reference/pay', handler: requireRole(['attendee'], api.payBooking, repository) },
+    { method: 'POST', path: '/bookings/:reference/cancel', handler: requireRole(['attendee'], api.cancelBooking, repository) },
+    { method: 'GET', path: '/events/:eventId', handler: api.getEvent },
+  ]);
+
+  const app = createServer(async (request, response) => {
+    try {
+      const rawUrl = request.url || '/';
+      const url = new URL(rawUrl, 'http://localhost');
+      const method = request.method || 'GET';
+      const pathname = url.pathname;
+      const contentType = String(request.headers['content-type'] || '');
+
+      if (hasTraversalAttempt(rawUrl)) {
+        sendJson(response, 403, { error: { code: 'FORBIDDEN', message: 'Access denied.' } });
+        return;
+      }
+
+      await resolveRequestUser(request, repository);
+
+      if (method !== 'GET' && (contentType.includes('application/json') || request.headers['content-length'] !== undefined)) {
+        try {
+          request.body = await readJsonRequestBody(request);
+        } catch (error) {
+          sendJson(response, error.statusCode || 400, {
+            error: { code: error.code || 'BAD_REQUEST', message: error.message || 'Invalid JSON body.' },
+          });
+          return;
+        }
+      }
+
+      if (pathname === '/health') {
+        const match = router.match(method, '/health');
+        if (match) {
+          await match.route.handler(request, response, match.params);
+          return;
+        }
+      }
+
+      if (pathname.startsWith('/api')) {
+        const normalizedPath = pathname.replace(/^\/api/, '') || '/';
+        const match = router.match(method, normalizedPath);
+
+        if (!match) {
+          sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'Unknown API route.' } });
+          return;
+        }
+
+        await match.route.handler(request, response, match.params);
+        return;
+      }
+
+      const routeMatch = router.match(method, pathname);
+      if (routeMatch) {
+        await routeMatch.route.handler(request, response, routeMatch.params);
+        return;
+      }
+
+      if (pathname === '/' || pathname === '/index.html') {
+        await serveStaticFile('index.html', response);
+        return;
+      }
+
+      if (pathname.startsWith('/')) {
+        await serveStaticFile(pathname.slice(1), response);
+        return;
+      }
+
+      sendJson(response, 404, { error: { code: 'NOT_FOUND', message: 'Not found.' } });
+    } catch (error) {
+      sendJson(response, error?.statusCode || 500, {
+        error: { code: error?.code || 'SERVER_ERROR', message: error?.message || 'Unexpected server error.' },
+      });
+    }
+  });
+
+  app.request = (options, callback) => {
+    const address = app.address();
+    const port = options?.port ?? (address && typeof address.port === 'number' ? address.port : 80);
+    const hostname = options?.hostname ?? options?.host ?? '127.0.0.1';
+
+    return httpRequest({
+      ...options,
+      hostname,
+      port,
+    }, callback);
+  };
+
+  return app;
+}
+
+export async function startServer(port = 3000) {
+  const app = createApp();
+  return new Promise((resolve) => {
+    app.listen(port, () => resolve(app));
+  });
+}

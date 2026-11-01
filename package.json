@@ -4,9 +4,14 @@
   "description": "The dsa ticket booking project",
   "license": "ISC",
   "author": "Abidoye Yusuf Ajibade",
-  "type": "commonjs",
+  "type": "module",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "demo": "node scripts/demo.js",
+    "benchmark": "node scripts/benchmark-lookup.js",
+    "seed": "node scripts/seed.js",
+    "oversell": "node scripts/oversell-demo.js",
+    "test": "node --test",
+    "start": "node src/server.js"
   }
 }

@@ -1,0 +1,253 @@
+import { newId, newReference } from '../domain/ids.js';
+import { DomainError } from '../domain/errors.js';
+import { getDatabase } from '../db/connection.js';
+
+export class SQLiteRepository {
+  constructor(db = getDatabase()) {
+    this.db = db;
+  }
+
+  async createEvent(event) {
+    const record = { ...event, id: event.id ?? newId(), status: event.status ?? 'draft', organizerId: event.organizerId ?? null };
+    this.db.prepare(
+      'INSERT INTO events (id, title, city, venue, starts_at, organizer_id, status) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    ).run(record.id, record.title, record.city, record.venue || '', record.startsAt || event.date, record.organizerId ?? null, record.status);
+    return record;
+  }
+
+  async addTier(tier) {
+    const record = { ...tier, id: tier.id ?? newId() };
+    this.db.prepare(
+      'INSERT INTO ticket_tiers (id, event_id, name, price, capacity, sold) VALUES (?, ?, ?, ?, ?, ?)'
+    ).run(record.id, record.eventId, record.name, record.price, record.capacity, record.sold ?? 0);
+    return record;
+  }
+
+  async getEvent(eventId) {
+    const row = this.db.prepare('SELECT * FROM events WHERE id = ?').get(eventId);
+    if (!row) throw new DomainError('NOT_FOUND', 'Event not found.');
+    return {
+      id: row.id,
+      title: row.title,
+      city: row.city,
+      venue: row.venue,
+      startsAt: row.starts_at,
+      organizerId: row.organizer_id,
+      status: row.status,
+    };
+  }
+
+  async listEvents({ publishedOnly = true } = {}) {
+    const rows = publishedOnly
+      ? this.db.prepare('SELECT * FROM events WHERE status = ? ORDER BY starts_at ASC').all('published')
+      : this.db.prepare('SELECT * FROM events ORDER BY starts_at ASC').all();
+
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      city: row.city,
+      venue: row.venue,
+      startsAt: row.starts_at,
+      organizerId: row.organizer_id,
+      status: row.status,
+    }));
+  }
+
+  async listTiersForEvent(eventId) {
+    const rows = this.db.prepare('SELECT * FROM ticket_tiers WHERE event_id = ? ORDER BY name ASC').all(eventId);
+    return rows.map((row) => ({
+      id: row.id,
+      eventId: row.event_id,
+      name: row.name,
+      price: row.price,
+      capacity: row.capacity,
+      sold: row.sold,
+    }));
+  }
+
+  async saveEvent(event) {
+    this.db.prepare(
+      'UPDATE events SET title = ?, city = ?, venue = ?, starts_at = ?, organizer_id = ?, status = ? WHERE id = ?'
+    ).run(event.title, event.city, event.venue, event.startsAt, event.organizerId ?? null, event.status, event.id);
+    return this.getEvent(event.id);
+  }
+
+  async saveTier(tier) {
+    this.db.prepare(
+      'UPDATE ticket_tiers SET event_id = ?, name = ?, price = ?, capacity = ?, sold = ? WHERE id = ?'
+    ).run(tier.eventId, tier.name, tier.price, tier.capacity, tier.sold, tier.id);
+    return this.getTierByEvent(tier.eventId, tier.id);
+  }
+
+  async getTierByEvent(eventId, tierId) {
+    const row = this.db.prepare('SELECT * FROM ticket_tiers WHERE id = ? AND event_id = ?').get(tierId, eventId);
+    if (!row) throw new DomainError('NOT_FOUND', 'Ticket tier not found.');
+    return {
+      id: row.id,
+      eventId: row.event_id,
+      name: row.name,
+      price: row.price,
+      capacity: row.capacity,
+      sold: row.sold,
+    };
+  }
+
+  async createBooking(booking) {
+    const record = {
+      ...booking,
+      id: booking.id ?? newId(),
+      reference: booking.reference ?? newReference(),
+      status: booking.status ?? 'pending',
+    };
+
+    this.db.prepare(
+      'INSERT INTO bookings (id, event_id, tier_id, user_id, quantity, amount_cents, status, reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(
+      record.id,
+      record.eventId,
+      record.tierId,
+      record.userId,
+      record.quantity,
+      record.amountCents,
+      record.status,
+      record.reference,
+    );
+
+    return record;
+  }
+
+  async getBookingByReference(reference) {
+    const row = this.db.prepare('SELECT * FROM bookings WHERE reference = ?').get(reference);
+    if (!row) throw new DomainError('NOT_FOUND', 'Booking not found.');
+    return {
+      id: row.id,
+      eventId: row.event_id,
+      tierId: row.tier_id,
+      userId: row.user_id,
+      quantity: row.quantity,
+      amountCents: row.amount_cents,
+      status: row.status,
+      reference: row.reference,
+    };
+  }
+
+  async saveBooking(booking) {
+    this.db.prepare(
+      'UPDATE bookings SET event_id = ?, tier_id = ?, user_id = ?, quantity = ?, amount_cents = ?, status = ?, reference = ? WHERE id = ?'
+    ).run(
+      booking.eventId,
+      booking.tierId,
+      booking.userId,
+      booking.quantity,
+      booking.amountCents,
+      booking.status,
+      booking.reference,
+      booking.id,
+    );
+
+    return this.getBookingByReference(booking.reference);
+  }
+
+  async reserveSeats({ eventId, tierId, userId, quantity }) {
+    const tier = await this.getTierByEvent(eventId, tierId);
+    const result = this.db.prepare(
+      'UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity'
+    ).run(quantity, tierId, quantity);
+
+    if (result.changes !== 1) {
+      throw new DomainError('SOLD_OUT', 'Not enough seats remaining.');
+    }
+
+    const booking = {
+      id: `${eventId}-${tierId}-${userId}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
+      eventId,
+      tierId,
+      userId,
+      quantity,
+      amountCents: tier.price * quantity,
+      status: 'pending',
+      reference: newReference(),
+    };
+
+    this.db.prepare(
+      'INSERT INTO bookings (id, event_id, tier_id, user_id, quantity, amount_cents, status, reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(
+      booking.id,
+      booking.eventId,
+      booking.tierId,
+      booking.userId,
+      booking.quantity,
+      booking.amountCents,
+      booking.status,
+      booking.reference,
+    );
+
+    return booking;
+  }
+
+  async createUser(user) {
+    const record = {
+      ...user,
+      id: user.id ?? newId(),
+      role: user.role ?? 'attendee',
+      name: user.name ?? user.email?.split('@')[0] ?? 'User',
+    };
+
+    this.db.prepare(
+      'INSERT INTO users (id, name, email, password_hash, role) VALUES (?, ?, ?, ?, ?)'
+    ).run(record.id, record.name, record.email, record.passwordHash, record.role);
+
+    return record;
+  }
+
+  async getUserByEmail(email) {
+    const row = this.db.prepare('SELECT * FROM users WHERE email = ?').get(email);
+    if (!row) return null;
+    return {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      passwordHash: row.password_hash,
+      role: row.role,
+    };
+  }
+
+  async getUserById(id) {
+    const row = this.db.prepare('SELECT * FROM users WHERE id = ?').get(id);
+    if (!row) return null;
+    return {
+      id: row.id,
+      name: row.name,
+      email: row.email,
+      passwordHash: row.password_hash,
+      role: row.role,
+    };
+  }
+
+  async listBookingsForUser(userId) {
+    const rows = this.db.prepare('SELECT * FROM bookings WHERE user_id = ? ORDER BY created_at DESC').all(userId);
+    return rows.map((row) => ({
+      id: row.id,
+      eventId: row.event_id,
+      tierId: row.tier_id,
+      userId: row.user_id,
+      quantity: row.quantity,
+      amountCents: row.amount_cents,
+      status: row.status,
+      reference: row.reference,
+    }));
+  }
+
+  async listOwnedEventsForOrganizer(organizerId) {
+    const rows = this.db.prepare('SELECT * FROM events WHERE organizer_id = ? ORDER BY starts_at ASC').all(organizerId);
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      city: row.city,
+      venue: row.venue,
+      startsAt: row.starts_at,
+      status: row.status,
+      organizerId: row.organizer_id,
+    }));
+  }
+}
