@@ -212,3 +212,18 @@ Public HTML, CSS and JavaScript diagnostics passed
 - Build 7 tests: 7 passed, 0 failed.
 - Full suite: 35 passed, 0 failed.
 - Build 7 tests include login, signup, bad/expired tokens, wrong roles, cross-attendee booking ownership and cross-organizer event ownership.
+
+## Build 8
+
+### Prompt: Refunds, waitlist, expiry and maintenance
+- **What I asked:**
+  Implement controllable clock, refund boundaries, paid cancellation CAS/refunds, waitlist FIFO offers, unpaid hold expiry, maintenance jobs and matching UI states.
+- **What came back:**
+  A pure refund policy, clock module, cancellation preview/refund CAS behavior, waitlist tables/services/routes, timed offer handling, maintenance expiry logic and ticket-page controls.
+- **What was wrong (or "nothing"):**
+  The live implementation initially lacked waitlist schema, offer tables and cancellation reason distinction. Those were added. Refund, cancellation and waitlist operations use database or repository state transitions rather than JavaScript locks. The supplied debugging exercise file was not present, so no speculative debugging write-up was invented.
+
+## Verification
+- Refund policy and Build 8 tests: 10 passed, 0 failed.
+- Combined Build 7 and Build 8 focused tests: 17 passed, 0 failed.
+- Full project suite: 45 passed, 0 failed.

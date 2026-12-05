@@ -135,6 +135,11 @@ export function createApp({ repository = new InMemoryRepository(), paymentGatewa
     { method: 'POST', path: '/bookings/:reference/pay', handler: requireRole(['attendee'], api.payBooking, repository) },
     { method: 'POST', path: '/bookings/:reference/cancel', handler: requireRole(['attendee'], api.cancelBooking, repository) },
     { method: 'GET', path: '/events/:eventId', handler: api.getEvent },
+    { method: 'POST', path: '/waitlist', handler: requireRole(['attendee'], api.joinWaitlist, repository) },
+    { method: 'DELETE', path: '/waitlist/:eventId', handler: requireRole(['attendee'], api.cancelWaitlist, repository) },
+    { method: 'POST', path: '/waitlist/offers/:offerId/accept', handler: requireRole(['attendee'], api.acceptWaitlistOffer, repository) },
+    { method: 'GET', path: '/bookings/:reference/cancellation-preview', handler: requireRole(['attendee'], api.previewCancellation, repository) },
+    { method: 'GET', path: '/waitlist/offers', handler: requireRole(['attendee'], api.listWaitlistOffers, repository) },
   ]);
 
   const app = createServer(async (request, response) => {

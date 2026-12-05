@@ -1,8 +1,10 @@
 import { DomainError } from '../domain/errors.js';
 import { assertTransition } from '../domain/bookingStateMachine.js';
 import { chargeCard } from '../lib/mockPaymentGateway.js';
+import { calculateRefund } from '../domain/refundPolicy.js';
+import { systemClock } from '../lib/clock.js';
 
-export function createBookingService(repository, paymentGateway = { charge: chargeCard }) {
+export function createBookingService(repository, paymentGateway = { charge: chargeCard }, clock = systemClock) {
   return {
     async createBooking({ eventId, tierId, userId, quantity }) {
       if (!eventId || !tierId || !userId || !Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
@@ -64,6 +66,13 @@ export function createBookingService(repository, paymentGateway = { charge: char
         throw Object.assign(new Error('This booking cannot be paid in its current state.'), { code: 'INVALID_TRANSITION', statusCode: 400 });
       }
 
+      if (booking.status === 'cancelled') {
+        if (booking.cancellationReason === 'expired') {
+          throw new DomainError('BOOKING_EXPIRED', 'This booking hold has expired.', 410);
+        }
+        throw new DomainError('INVALID_TRANSITION', 'This booking cannot be paid in its current state.');
+      }
+
       throw Object.assign(new Error('Booking is already paid.'), { code: 'INVALID_TRANSITION', statusCode: 400 });
     },
 
@@ -75,22 +84,64 @@ export function createBookingService(repository, paymentGateway = { charge: char
       if (booking.userId !== userId) {
         throw Object.assign(new Error('Booking not found.'), { code: 'NOT_FOUND', statusCode: 404 });
       }
-      if (booking.status !== 'pending') {
-        throw Object.assign(new Error('Only unpaid bookings can be cancelled.'), { code: 'INVALID_TRANSITION', statusCode: 400 });
-      }
 
-      const updated = { ...booking, status: 'cancelled' };
-      assertTransition('pending', 'cancelled');
+      if (booking.status === 'pending') {
+        const cancelled = typeof repository.compareAndSetBookingStatus === 'function'
+          ? await repository.compareAndSetBookingStatus(reference, 'pending', 'cancelled', 'cancelled')
+          : null;
+        if (!cancelled) {
+          throw new DomainError('INVALID_TRANSITION', 'Booking is already cancelled or refunded.');
+        }
 
-      if (typeof repository.releaseSeats === 'function') {
         await repository.releaseSeats(booking.eventId, booking.tierId, booking.quantity);
-      } else {
-        const tier = await repository.getTierByEvent(booking.eventId, booking.tierId);
-        tier.sold = Math.max(0, tier.sold - booking.quantity);
-        await repository.saveTier(tier);
+        return cancelled;
       }
 
-      return repository.saveBooking(updated);
+      if (booking.status !== 'paid') {
+        throw new DomainError('INVALID_TRANSITION', 'Booking is already cancelled or refunded.');
+      }
+
+      const event = await repository.getEvent(booking.eventId);
+      const refund = calculateRefund({
+        amountCents: booking.amountCents,
+        startsAt: event.startsAt,
+        now: clock.nowMilliseconds()
+      });
+
+      if (typeof paymentGateway.refund === 'function' && refund.refundCents > 0) {
+        await paymentGateway.refund({ amountCents: refund.refundCents });
+      }
+
+      const refunded = typeof repository.compareAndSetBookingStatus === 'function'
+        ? await repository.compareAndSetBookingStatus(reference, 'paid', 'refunded', 'refunded')
+        : null;
+      if (!refunded) {
+        throw new DomainError('INVALID_TRANSITION', 'Booking is already cancelled or refunded.');
+      }
+
+      await repository.releaseSeats(booking.eventId, booking.tierId, booking.quantity);
+      return { ...refunded, refundCents: refund.refundCents, refundPercentage: refund.percentage };
+    },
+
+    async previewCancellation(reference, userId) {
+      const booking = await repository.getBookingByReference(reference);
+      if (!userId || booking.userId !== userId) {
+        throw Object.assign(new Error('Booking not found.'), { code: 'NOT_FOUND', statusCode: 404 });
+      }
+      if (booking.status === 'cancelled' || booking.status === 'refunded') {
+        throw new DomainError('INVALID_TRANSITION', 'Booking is already cancelled.');
+      }
+      if (booking.status === 'pending') {
+        return { refundableCents: 0, refundCents: 0, percentage: 0, status: 'pending' };
+      }
+
+      const event = await repository.getEvent(booking.eventId);
+      const result = calculateRefund({
+        amountCents: booking.amountCents,
+        startsAt: event.startsAt,
+        now: clock.nowMilliseconds()
+      });
+      return { ...result, status: booking.status };
     },
   };
 }

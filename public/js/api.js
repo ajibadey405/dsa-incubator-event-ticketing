@@ -101,3 +101,28 @@ export async function getCurrentUser() {
   const result = await fetchJson('/api/auth/me');
   return result.user;
 }
+
+export async function previewCancellation(reference) {
+  const result = await fetchJson(`/api/bookings/${encodeURIComponent(reference)}/cancellation-preview`);
+  return result.cancellationDetails;
+}
+
+export async function joinWaitlist(payload) {
+  const result = await fetchJson('/api/waitlist', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+  return result.waitlistEntry;
+}
+
+export async function acceptWaitlistOffer(offerId) {
+  const result = await fetchJson(`/api/waitlist/offers/${encodeURIComponent(offerId)}/accept`, {
+    method: 'POST'
+  });
+  return result;
+}
+
+export async function listWaitlistOffers() {
+  const result = await fetchJson('/api/waitlist/offers');
+  return result.offers || [];
+}

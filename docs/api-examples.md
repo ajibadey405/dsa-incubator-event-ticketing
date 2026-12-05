@@ -87,3 +87,33 @@ curl -X POST http://localhost:3000/api/bookings/BOOK-REF/pay \
 curl -X POST http://localhost:3000/api/bookings/BOOK-REF/cancel \
   -H "Authorization: Bearer $ATTENDEE_TOKEN"
 ```
+
+## Preview cancellation refund
+
+```bash
+curl -H "Authorization: Bearer $ATTENDEE_TOKEN" \
+  http://localhost:3000/api/bookings/BOOK-REF/cancellation-preview
+```
+
+## Join waitlist
+
+```bash
+curl -X POST http://localhost:3000/api/waitlist \
+  -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $ATTENDEE_TOKEN" \
+  -d '{"eventId":"EVT-1","tierId":"TIER-1"}'
+```
+
+## List waitlist offers
+
+```bash
+curl -H "Authorization: Bearer $ATTENDEE_TOKEN" \
+  http://localhost:3000/api/waitlist/offers
+```
+
+## Accept waitlist offer
+
+```bash
+curl -X POST http://localhost:3000/api/waitlist/offers/OFFER-1/accept \
+  -H "Authorization: Bearer $ATTENDEE_TOKEN"
+```

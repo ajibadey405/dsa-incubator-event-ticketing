@@ -1,6 +1,6 @@
 import { getToken, clearToken } from '../session.js';
 import { el, formatPriceCents } from '../ui.js';
-import { listMyBookings, cancelBooking } from '../api.js';
+import { listMyBookings, cancelBooking, previewCancellation, listWaitlistOffers, acceptWaitlistOffer } from '../api.js';
 
 const root = document.querySelector('#tickets-root');
 
@@ -41,26 +41,32 @@ async function loadTickets() {
         el('p', { text: `Amount: ${formatPriceCents(booking.amountCents)}` }),
       ]);
 
-      if (booking.status === 'pending') {
+      if (booking.status === 'pending' || booking.status === 'paid') {
         item.appendChild(
-          el(
-            'button',
-            {
-              type: 'button',
-              className: 'primary-button',
-              onClick: async (event) => {
-                event.currentTarget.disabled = true;
-                try {
-                  await cancelBooking(booking.reference);
-                  await loadTickets();
-                } catch (error) {
-                  alert(error.message || 'Could not cancel booking.');
+          el('button', {
+            type: 'button',
+            className: 'primary-button',
+            onClick: async (event) => {
+              event.currentTarget.disabled = true;
+              try {
+                const preview = await previewCancellation(booking.reference);
+                const refundText = booking.status === 'paid'
+                  ? `Refund: ${formatPriceCents(preview.refundCents)} (${preview.percentage}%)`
+                  : 'No refund for an unpaid booking. The held seats will be released.';
+
+                if (!window.confirm(`${refundText}\n\nConfirm cancellation?`)) {
                   event.currentTarget.disabled = false;
+                  return;
                 }
-              },
-            },
-            ['Cancel booking']
-          )
+
+                await cancelBooking(booking.reference);
+                await loadTickets();
+              } catch (error) {
+                alert(error.message || 'Could not cancel booking.');
+                event.currentTarget.disabled = false;
+              }
+            }
+          }, ['Cancel booking'])
         );
       }
 
@@ -87,6 +93,61 @@ async function loadTickets() {
         list,
       ])
     );
+
+    // Load waitlist offers
+    let offers = [];
+    try {
+      offers = await listWaitlistOffers();
+    } catch {
+      offers = [];
+    }
+
+    const offerSection = el('section', { className: 'filters-panel waitlist-offers' }, [
+      el('h2', { text: 'Seat offers' })
+    ]);
+
+    if (!offers.length) {
+      offerSection.appendChild(el('p', { className: 'empty', text: 'No active seat offers.' }));
+    } else {
+      offers.forEach((offer) => {
+        const offerCard = el('article', { className: 'tier-card waitlist-offer-card' }, [
+          el('h3', { text: 'A seat is waiting for you' }),
+          el('p', { text: `Quantity: ${offer.quantity}` }),
+          el('p', { className: 'countdown', text: 'Offer expires soon' }),
+          el('button', {
+            type: 'button',
+            className: 'primary-button',
+            onClick: async (event) => {
+              event.currentTarget.disabled = true;
+              try {
+                await acceptWaitlistOffer(offer.id);
+                await loadTickets();
+              } catch (error) {
+                alert(error.message || 'Could not accept the seat offer.');
+                event.currentTarget.disabled = false;
+              }
+            }
+          }, ['Accept offer'])
+        ]);
+        offerSection.appendChild(offerCard);
+
+        const countdown = offerCard.querySelector('.countdown');
+        const updateCountdown = () => {
+          const remaining = Math.max(0, new Date(offer.expiresAt).getTime() - Date.now());
+          const seconds = Math.ceil(remaining / 1000);
+          const minutes = Math.floor(seconds / 60);
+          countdown.textContent = `Expires in ${String(minutes).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`;
+          if (remaining <= 0) {
+            clearInterval(timer);
+            countdown.textContent = 'Offer expired';
+          }
+        };
+        const timer = setInterval(updateCountdown, 1000);
+        updateCountdown();
+      });
+    }
+
+    root.appendChild(offerSection);
   } catch (error) {
     root.replaceChildren(
       el('div', { className: 'filters-panel' }, [

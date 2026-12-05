@@ -1,11 +1,15 @@
 import { createEventService } from '../services/eventService.js';
 import { createBookingService } from '../services/bookingService.js';
+import { createWaitlistService } from '../services/waitlistService.js';
 import { DomainError } from '../domain/errors.js';
 import { createMockPaymentGateway } from '../lib/mockPaymentGateway.js';
+import { createClock } from '../lib/clock.js';
 
 export function createApi(repository, paymentGateway = createMockPaymentGateway()) {
   const eventService = createEventService(repository);
   const bookingService = createBookingService(repository, paymentGateway);
+  const clock = createClock();
+  const waitlistService = createWaitlistService(repository, clock);
 
   return {
     async createEvent(req, res) {
@@ -124,6 +128,59 @@ export function createApi(repository, paymentGateway = createMockPaymentGateway(
         const event = await eventService.getEventDetail(params.eventId);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ event }));
+      } catch (error) {
+        sendError(res, error);
+      }
+    },
+
+    async joinWaitlist(req, res) {
+      try {
+        const body = await readJson(req);
+        const waitlistEntry = await waitlistService.join({ eventId: body.eventId, tierId: body.tierId, userId: req.user.id });
+        res.writeHead(201, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ waitlistEntry }));
+      } catch (error) {
+        sendError(res, error);
+      }
+    },
+
+    async cancelWaitlist(req, res, params) {
+      try {
+        await waitlistService.removeFromWaitlist(params.eventId, req.user.id);
+        res.writeHead(204);
+        res.end();
+      } catch (error) {
+        sendError(res, error);
+      }
+    },
+
+    async previewCancellation(req, res, params) {
+      try {
+        const cancellationDetails = await bookingService.previewCancellation(params.reference, req.user.id);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ cancellationDetails }));
+      } catch (error) {
+        sendError(res, error);
+      }
+    },
+
+    async acceptWaitlistOffer(req, res, params) {
+      try {
+        const result = await waitlistService.acceptOffer(params.offerId, req.user.id);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(result));
+      } catch (error) {
+        sendError(res, error);
+      }
+    },
+
+    async listWaitlistOffers(req, res) {
+      try {
+        const offers = typeof repository.listSeatOffersForUser === 'function'
+          ? await repository.listSeatOffersForUser(req.user.id)
+          : [];
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ offers }));
       } catch (error) {
         sendError(res, error);
       }

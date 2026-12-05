@@ -1,4 +1,4 @@
-import { createBooking, getEvent, pay } from '../api.js';
+import { createBooking, getEvent, joinWaitlist, pay } from '../api.js';
 import { el, formatPriceCents } from '../ui.js';
 
 const params = new URLSearchParams(window.location.search);
@@ -110,6 +110,23 @@ async function renderEvent() {
             }
           },
         }, [soldOut ? 'Sold out' : 'Book now']),
+        soldOut
+          ? el('button', {
+            type: 'button',
+            className: 'waitlist-button',
+            onClick: async () => {
+              try {
+                await joinWaitlist({
+                  eventId: event.id,
+                  tierId: tier.id,
+                });
+                alert('You have joined the waitlist.');
+              } catch (error) {
+                showPageError(error.message || 'Could not join the waitlist.');
+              }
+            },
+          }, ['Join waitlist'])
+          : null,
       ]);
 
       tierList.appendChild(tierCard);

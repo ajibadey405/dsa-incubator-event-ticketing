@@ -40,6 +40,11 @@ if (!globalThis[globalKey]) {
     database.exec('ALTER TABLE events ADD COLUMN organizer_id TEXT');
   }
 
+  const bookingColumns = database.prepare('PRAGMA table_info(bookings)').all().map((column) => column.name);
+  if (!bookingColumns.includes('cancellation_reason')) {
+    database.exec('ALTER TABLE bookings ADD COLUMN cancellation_reason TEXT');
+  }
+
   globalThis[globalKey] = database;
 }
 

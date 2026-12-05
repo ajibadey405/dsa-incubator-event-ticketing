@@ -8,6 +8,8 @@ export class InMemoryRepository {
     this.bookings = new Map();
     this.bookingsByReference = new Map();
     this.users = new Map();
+    this.waitlistEntries = [];
+    this.seatOffers = [];
   }
 
   async createEvent(event) {
@@ -72,6 +74,7 @@ export class InMemoryRepository {
       quantity,
       amountCents: tier.price * quantity,
       status: 'pending',
+      createdAt: new Date().toISOString(),
       reference: newReference(),
     };
 
@@ -86,6 +89,7 @@ export class InMemoryRepository {
       id: booking.id ?? newId(),
       reference: booking.reference ?? newReference(),
       status: booking.status ?? 'pending',
+      createdAt: booking.createdAt ?? new Date().toISOString(),
     };
     this.bookings.set(record.id, record);
     this.bookingsByReference.set(record.reference, record);
@@ -139,5 +143,108 @@ export class InMemoryRepository {
     const tier = await this.getTierByEvent(eventId, tierId);
     tier.sold = Math.max(0, tier.sold - quantity);
     return this.saveTier(tier);
+  }
+
+  async compareAndSetBookingStatus(reference, fromStatus, toStatus, cancellationReason = null) {
+    const booking = this.bookingsByReference.get(reference);
+    if (!booking || booking.status !== fromStatus) return null;
+    const updated = { ...booking, status: toStatus, cancellationReason: cancellationReason ?? booking.cancellationReason ?? null };
+    this.bookings.set(booking.id, updated);
+    this.bookingsByReference.set(reference, updated);
+    return updated;
+  }
+
+  async waitlistEntryExists(tierId, userId) {
+    return this.waitlistEntries.some((entry) => entry.tierId === tierId && entry.userId === userId);
+  }
+
+  async nextWaitlistPosition(tierId) {
+    const positions = this.waitlistEntries.filter((entry) => entry.tierId === tierId).map((entry) => entry.position);
+    return positions.length ? Math.max(...positions) + 1 : 1;
+  }
+
+  async addWaitlistEntry(entry) {
+    const record = { id: `wait-${Date.now()}-${Math.random()}`, ...entry };
+    this.waitlistEntries.push(record);
+    return record;
+  }
+
+  async removeWaitlistEntry(eventId, userId) {
+    this.waitlistEntries = this.waitlistEntries.filter((entry) => !(entry.eventId === eventId && entry.userId === userId));
+  }
+
+  async getWaitingWaitlistEntry(tierId) {
+    return this.waitlistEntries.find((entry) => entry.tierId === tierId && entry.status === 'waiting') || null;
+  }
+
+  async getActiveSeatOffer(tierId) {
+    return this.seatOffers.find((offer) => offer.tierId === tierId && offer.status === 'active') || null;
+  }
+
+  async holdSeatForOffer(tierId, quantity) {
+    const tier = await this.getTierById(tierId);
+    if (tier.sold + quantity > tier.capacity) return false;
+    tier.sold += quantity;
+    await this.saveTier(tier);
+    return true;
+  }
+
+  async getTierById(tierId) {
+    for (const tier of this.tiers.values()) {
+      if (tier.id === tierId) return tier;
+    }
+    throw new DomainError('NOT_FOUND', 'Ticket tier not found.');
+  }
+
+  async createSeatOffer(offer) {
+    const record = { id: `offer-${Date.now()}-${Math.random()}`, ...offer };
+    this.seatOffers.push(record);
+    const entry = this.waitlistEntries.find((item) => item.id === record.waitlistEntryId);
+    if (entry) entry.status = 'offered';
+    return record;
+  }
+
+  async getSeatOffer(id) {
+    return this.seatOffers.find((offer) => offer.id === id) || null;
+  }
+
+  async listExpiredSeatOffers(nowMilliseconds) {
+    return this.seatOffers.filter((offer) => offer.status === 'active' && new Date(offer.expiresAt).getTime() <= nowMilliseconds);
+  }
+
+  async expireSeatOffer(offer) {
+    offer.status = 'expired';
+    const entry = this.waitlistEntries.find((item) => item.id === offer.waitlistEntryId);
+    if (entry) entry.status = 'expired';
+    const tier = await this.getTierById(offer.tierId);
+    await this.releaseSeats(tier.eventId, offer.tierId, offer.quantity);
+  }
+
+  async acceptSeatOffer(offer) {
+    offer.status = 'accepted';
+    const entry = this.waitlistEntries.find((item) => item.id === offer.waitlistEntryId);
+    if (entry) entry.status = 'accepted';
+    const tier = await this.getTierById(offer.tierId);
+    const booking = {
+      id: `waitlist-${offer.id}-${Date.now()}`,
+      eventId: tier.eventId,
+      tierId: offer.tierId,
+      userId: offer.userId,
+      quantity: offer.quantity,
+      amountCents: tier.price * offer.quantity,
+      status: 'pending',
+      reference: `WAIT-${Math.random().toString(36).slice(2, 8).toUpperCase()}`
+    };
+    await this.createBooking(booking);
+    return { offer, booking };
+  }
+
+  async listExpiredPendingBookings(cutoffIso) {
+    return [...this.bookings.values()].filter((booking) => booking.status === 'pending' && booking.createdAt && booking.createdAt <= cutoffIso);
+  }
+
+  async listSeatOffersForUser(userId) {
+    this.seatOffers ||= [];
+    return this.seatOffers.filter((offer) => offer.userId === userId && offer.status === 'active');
   }
 }

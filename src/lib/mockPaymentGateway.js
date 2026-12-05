@@ -20,5 +20,12 @@ export function createMockPaymentGateway() {
     async charge(payment) {
       return chargeCard(payment);
     },
+    async refund(payment) {
+      return refundPayment(payment);
+    },
   };
+}
+
+export async function refundPayment({ amountCents } = {}) {
+  return { ok: true, refundedCents: Number(amountCents) };
 }

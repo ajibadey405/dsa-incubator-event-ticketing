@@ -128,12 +128,13 @@ export class SQLiteRepository {
       amountCents: row.amount_cents,
       status: row.status,
       reference: row.reference,
+      cancellationReason: row.cancellation_reason ?? null,
     };
   }
 
   async saveBooking(booking) {
     this.db.prepare(
-      'UPDATE bookings SET event_id = ?, tier_id = ?, user_id = ?, quantity = ?, amount_cents = ?, status = ?, reference = ? WHERE id = ?'
+      'UPDATE bookings SET event_id = ?, tier_id = ?, user_id = ?, quantity = ?, amount_cents = ?, status = ?, reference = ?, cancellation_reason = ? WHERE id = ?'
     ).run(
       booking.eventId,
       booking.tierId,
@@ -142,6 +143,7 @@ export class SQLiteRepository {
       booking.amountCents,
       booking.status,
       booking.reference,
+      booking.cancellationReason ?? null,
       booking.id,
     );
 
@@ -270,5 +272,172 @@ export class SQLiteRepository {
     }
 
     return this.getTierByEvent(eventId, tierId);
+  }
+
+  async compareAndSetBookingStatus(reference, fromStatus, toStatus, cancellationReason = null) {
+    const result = this.db.prepare(
+      'UPDATE bookings SET status = ?, cancellation_reason = COALESCE(?, cancellation_reason) WHERE reference = ? AND status = ?'
+    ).run(toStatus, cancellationReason, reference, fromStatus);
+
+    if (result.changes !== 1) return null;
+    return this.getBookingByReference(reference);
+  }
+
+  async waitlistEntryExists(tierId, userId) {
+    return Boolean(this.db.prepare('SELECT 1 FROM waitlist_entries WHERE tier_id = ? AND user_id = ?').get(tierId, userId));
+  }
+
+  async nextWaitlistPosition(tierId) {
+    const row = this.db.prepare('SELECT COALESCE(MAX(position), 0) + 1 AS position FROM waitlist_entries WHERE tier_id = ?').get(tierId);
+    return row.position;
+  }
+
+  async addWaitlistEntry({ tierId, userId, position, status = 'waiting' }) {
+    const id = `${tierId}-${userId}-${Date.now()}`;
+    this.db.prepare(
+      'INSERT INTO waitlist_entries (id, tier_id, user_id, position, status) VALUES (?, ?, ?, ?, ?)'
+    ).run(id, tierId, userId, position, status);
+    return this.db.prepare('SELECT * FROM waitlist_entries WHERE id = ?').get(id);
+  }
+
+  async getTierById(tierId) {
+    const row = this.db.prepare('SELECT * FROM ticket_tiers WHERE id = ?').get(tierId);
+    if (!row) throw new DomainError('NOT_FOUND', 'Ticket tier not found.');
+    return { id: row.id, eventId: row.event_id, name: row.name, price: row.price, capacity: row.capacity, sold: row.sold };
+  }
+
+  async getWaitingWaitlistEntry(tierId) {
+    const row = this.db.prepare(
+      'SELECT * FROM waitlist_entries WHERE tier_id = ? AND status = ? ORDER BY position ASC LIMIT 1'
+    ).get(tierId, 'waiting');
+    if (!row) return null;
+    return { id: row.id, tierId: row.tier_id, userId: row.user_id, position: row.position, status: row.status };
+  }
+
+  async getActiveSeatOffer(tierId) {
+    const row = this.db.prepare(
+      'SELECT * FROM seat_offers WHERE tier_id = ? AND status = ? ORDER BY created_at ASC LIMIT 1'
+    ).get(tierId, 'active');
+    if (!row) return null;
+    return { id: row.id, waitlistEntryId: row.waitlist_entry_id, tierId: row.tier_id, userId: row.user_id, quantity: row.quantity, status: row.status, expiresAt: row.expires_at };
+  }
+
+  async holdSeatForOffer(tierId, quantity) {
+    const result = this.db.prepare(
+      'UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity'
+    ).run(quantity, tierId, quantity);
+    return result.changes === 1;
+  }
+
+  async createSeatOffer({ waitlistEntryId, tierId, userId, quantity, status, expiresAt }) {
+    const id = `offer-${tierId}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      this.db.prepare(
+        'UPDATE waitlist_entries SET status = ? WHERE id = ? AND status = ?'
+      ).run('offered', waitlistEntryId, 'waiting');
+      this.db.prepare(
+        'INSERT INTO seat_offers (id, waitlist_entry_id, tier_id, user_id, quantity, status, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      ).run(id, waitlistEntryId, tierId, userId, quantity, status, expiresAt);
+      this.db.exec('COMMIT');
+      return this.getSeatOffer(id);
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  async getSeatOffer(id) {
+    const row = this.db.prepare('SELECT * FROM seat_offers WHERE id = ?').get(id);
+    if (!row) return null;
+    return { id: row.id, waitlistEntryId: row.waitlist_entry_id, tierId: row.tier_id, userId: row.user_id, quantity: row.quantity, status: row.status, expiresAt: row.expires_at };
+  }
+
+  async listExpiredSeatOffers(nowMilliseconds) {
+    const rows = this.db.prepare(
+      'SELECT * FROM seat_offers WHERE status = ? AND expires_at <= ?'
+    ).all('active', new Date(nowMilliseconds).toISOString());
+    return rows.map((row) => ({ id: row.id, waitlistEntryId: row.waitlist_entry_id, tierId: row.tier_id, userId: row.user_id, quantity: row.quantity, status: row.status, expiresAt: row.expires_at }));
+  }
+
+  async expireSeatOffer(offer) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const active = this.db.prepare('UPDATE seat_offers SET status = ? WHERE id = ? AND status = ?').run('expired', offer.id, 'active');
+      if (active.changes !== 1) {
+        this.db.exec('COMMIT');
+        return null;
+      }
+      this.db.prepare('UPDATE waitlist_entries SET status = ? WHERE id = ?').run('expired', offer.waitlistEntryId);
+      this.db.prepare('UPDATE ticket_tiers SET sold = MAX(sold - ?, 0) WHERE id = ?').run(offer.quantity, offer.tierId);
+      this.db.exec('COMMIT');
+      return this.getSeatOffer(offer.id);
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  async acceptSeatOffer(offer) {
+    this.db.exec('BEGIN IMMEDIATE');
+    try {
+      const accepted = this.db.prepare('UPDATE seat_offers SET status = ? WHERE id = ? AND status = ?').run('accepted', offer.id, 'active');
+      if (accepted.changes !== 1) throw new DomainError('OFFER_EXPIRED', 'This seat offer is no longer active.');
+
+      this.db.prepare('UPDATE waitlist_entries SET status = ? WHERE id = ?').run('accepted', offer.waitlistEntryId);
+
+      const tier = await this.getTierById(offer.tierId);
+      const booking = {
+        id: `waitlist-${offer.id}-${Date.now()}`,
+        eventId: tier.eventId,
+        tierId: offer.tierId,
+        userId: offer.userId,
+        quantity: offer.quantity,
+        amountCents: tier.price * offer.quantity,
+        status: 'pending',
+        reference: `WAIT-${Math.random().toString(36).slice(2, 8).toUpperCase()}`
+      };
+      this.db.prepare(
+        'INSERT INTO bookings (id, event_id, tier_id, user_id, quantity, amount_cents, status, reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      ).run(booking.id, booking.eventId, booking.tierId, booking.userId, booking.quantity, booking.amountCents, booking.status, booking.reference);
+
+      this.db.exec('COMMIT');
+      return { offer: await this.getSeatOffer(offer.id), booking };
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  async listExpiredPendingBookings(cutoffIso) {
+    const rows = this.db.prepare(
+      'SELECT * FROM bookings WHERE status = ? AND datetime(created_at) <= datetime(?)'
+    ).all('pending', cutoffIso);
+    return rows.map((row) => ({
+      id: row.id,
+      eventId: row.event_id,
+      tierId: row.tier_id,
+      userId: row.user_id,
+      quantity: row.quantity,
+      amountCents: row.amount_cents,
+      status: row.status,
+      reference: row.reference,
+      createdAt: row.created_at
+    }));
+  }
+
+  async listSeatOffersForUser(userId) {
+    const rows = this.db.prepare(
+      'SELECT * FROM seat_offers WHERE user_id = ? AND status = ? ORDER BY expires_at ASC'
+    ).all(userId, 'active');
+    return rows.map((row) => ({
+      id: row.id,
+      waitlistEntryId: row.waitlist_entry_id,
+      tierId: row.tier_id,
+      userId: row.user_id,
+      quantity: row.quantity,
+      status: row.status,
+      expiresAt: row.expires_at
+    }));
   }
 }
