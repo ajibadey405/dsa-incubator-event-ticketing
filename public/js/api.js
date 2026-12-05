@@ -1,4 +1,4 @@
-import { fetchJson, authHeaders } from './session.js';
+import { fetchJson } from './session.js';
 
 export async function listEvents(criteria = {}) {
   const params = new URLSearchParams();
@@ -12,28 +12,92 @@ export async function listEvents(criteria = {}) {
 }
 
 export async function getEvent(id) {
-  const result = await fetchJson(`/api/events/${id}`);
+  const result = await fetchJson(`/api/events/${encodeURIComponent(id)}`);
   return result.event || null;
 }
 
 export async function createBooking(payload) {
   const result = await fetchJson('/api/bookings', {
     method: 'POST',
-    body: JSON.stringify(payload),
-    headers: authHeaders(),
+    body: JSON.stringify(payload)
   });
-  return result.booking;
+
+  const booking = result.booking;
+  return {
+    ...booking,
+    amountCents: booking.amountCents,
+    total: booking.amountCents,
+    expiresAt: Date.now() + 10 * 60 * 1000
+  };
 }
 
 export async function pay(reference, payment) {
-  const result = await fetchJson(`/api/bookings/${reference}/pay`, {
+  const result = await fetchJson(`/api/bookings/${encodeURIComponent(reference)}/pay`, {
     method: 'POST',
-    body: JSON.stringify(payment),
-    headers: authHeaders(),
+    body: JSON.stringify(payment)
   });
   return { ok: true, booking: result.booking };
 }
 
-export function getMockEvents() {
-  return [];
+export async function listMyBookings() {
+  const result = await fetchJson('/api/bookings');
+  return result.bookings || [];
+}
+
+export async function cancelBooking(reference) {
+  const result = await fetchJson(`/api/bookings/${encodeURIComponent(reference)}/cancel`, {
+    method: 'POST'
+  });
+  return result.booking;
+}
+
+export async function createEvent(payload) {
+  const result = await fetchJson('/api/events', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+  return result.event;
+}
+
+export async function createTier(eventId, payload) {
+  const result = await fetchJson(`/api/events/${encodeURIComponent(eventId)}/tiers`, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+  return result.tier;
+}
+
+export async function publishEvent(eventId) {
+  const result = await fetchJson(`/api/events/${encodeURIComponent(eventId)}/publish`, {
+    method: 'POST'
+  });
+  return result.event;
+}
+
+export async function unpublishEvent(eventId) {
+  const result = await fetchJson(`/api/events/${encodeURIComponent(eventId)}/unpublish`, {
+    method: 'POST'
+  });
+  return result.event;
+}
+
+export async function signup(payload) {
+  const result = await fetchJson('/api/auth/signup', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+  return result;
+}
+
+export async function login(payload) {
+  const result = await fetchJson('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+  return result;
+}
+
+export async function getCurrentUser() {
+  const result = await fetchJson('/api/auth/me');
+  return result.user;
 }

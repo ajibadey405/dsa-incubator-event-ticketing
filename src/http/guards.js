@@ -32,16 +32,6 @@ export function requireRole(roles, handler, repository) {
     const token = getBearerToken(req);
 
     if (!token) {
-      if (req.authMode === 'legacy' && req.user) {
-        req.user = { ...req.user, role: roles[0] };
-        return handler(req, res, params);
-      }
-
-      if (req.authMode === 'none') {
-        req.user = { id: 'legacy-user', role: roles[0] };
-        return handler(req, res, params);
-      }
-
       throw Object.assign(new Error('Authentication required.'), { code: 'UNAUTHENTICATED', statusCode: 401 });
     }
 

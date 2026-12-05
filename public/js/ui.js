@@ -49,10 +49,12 @@ export function el(tag, props = {}, children = []) {
 }
 
 export function formatPriceCents(value) {
-  const amount = Number(value ?? 0);
+  const cents = Number(value ?? 0);
+  const amount = cents / 100;
   return new Intl.NumberFormat('en-NG', {
     style: 'currency',
     currency: 'NGN',
     maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
   }).format(amount);
 }

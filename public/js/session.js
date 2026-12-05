@@ -1,15 +1,17 @@
 const TOKEN_KEY = 'ticketing_token';
 
 export function saveToken(token) {
-  if (!token) return;
+  if (!token || typeof localStorage === 'undefined') return;
   localStorage.setItem(TOKEN_KEY, token);
 }
 
 export function getToken() {
+  if (typeof localStorage === 'undefined') return '';
   return localStorage.getItem(TOKEN_KEY) || '';
 }
 
 export function clearToken() {
+  if (typeof localStorage === 'undefined') return;
   localStorage.removeItem(TOKEN_KEY);
 }
 

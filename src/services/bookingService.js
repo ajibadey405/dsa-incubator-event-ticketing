@@ -38,7 +38,7 @@ export function createBookingService(repository, paymentGateway = { charge: char
     async payBooking(reference, userId, payment) {
       const booking = await repository.getBookingByReference(reference);
       if (!userId) {
-        throw new DomainError('VALIDATION', 'x-user-id header is required.');
+        throw new DomainError('VALIDATION', 'An authenticated user is required.');
       }
       if (booking.userId !== userId) {
         throw Object.assign(new Error('Booking not found.'), { code: 'NOT_FOUND', statusCode: 404 });
@@ -70,7 +70,7 @@ export function createBookingService(repository, paymentGateway = { charge: char
     async cancelBooking(reference, userId) {
       const booking = await repository.getBookingByReference(reference);
       if (!userId) {
-        throw new DomainError('VALIDATION', 'x-user-id header is required.');
+        throw new DomainError('VALIDATION', 'An authenticated user is required.');
       }
       if (booking.userId !== userId) {
         throw Object.assign(new Error('Booking not found.'), { code: 'NOT_FOUND', statusCode: 404 });

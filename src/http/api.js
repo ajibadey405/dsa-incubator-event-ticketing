@@ -87,7 +87,7 @@ export function createApi(repository, paymentGateway = createMockPaymentGateway(
         const booking = await bookingService.createBooking({
           eventId: body.eventId,
           tierId: body.tierId,
-          userId: req.authMode === 'none' && body.userId ? body.userId : req.user.id,
+          userId: req.user.id,
           quantity: Number(body.quantity),
         });
         res.writeHead(201, { 'Content-Type': 'application/json' });

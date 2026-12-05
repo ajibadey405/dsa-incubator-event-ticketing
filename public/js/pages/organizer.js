@@ -1,5 +1,6 @@
-import { fetchJson, getToken, clearToken } from '../session.js';
+import { getToken, clearToken } from '../session.js';
 import { el } from '../ui.js';
+import { createEvent, createTier, getCurrentUser, publishEvent } from '../api.js';
 
 const root = document.querySelector('#organizer-root');
 
@@ -18,8 +19,8 @@ async function loadOrganizerDashboard() {
 
   try {
     root.replaceChildren(el('p', {}, ['Loading organizer dashboard...']));
-    const me = await fetchJson('/api/auth/me');
-    if (me.user.role !== 'organizer') {
+    const me = await getCurrentUser();
+    if (me.role !== 'organizer') {
       throw new Error('You do not have organizer access.');
     }
 
@@ -52,17 +53,11 @@ async function loadOrganizerDashboard() {
       const date = document.querySelector('#event-date')?.value || '';
 
       try {
-        const eventResult = await fetchJson('/api/events', {
-          method: 'POST',
-          body: JSON.stringify({ title, city, venue, date: new Date(date).toISOString() }),
-        });
+        const createdEvent = await createEvent({ title, city, venue, date: new Date(date).toISOString() });
 
-        const eventId = eventResult.event.id;
-        await fetchJson(`/api/events/${eventId}/tiers`, {
-          method: 'POST',
-          body: JSON.stringify({ name: 'General', price: 5000, capacity: 100 }),
-        });
-        await fetchJson(`/api/events/${eventId}/publish`, { method: 'POST' });
+        const eventId = createdEvent.id;
+        await createTier(eventId, { name: 'General', price: 5000, capacity: 100 });
+        await publishEvent(eventId);
 
         const notice = el('p', { className: 'success-message' }, ['Event created successfully.']);
         form.appendChild(notice);

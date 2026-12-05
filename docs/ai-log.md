@@ -149,3 +149,66 @@ seed.js
 oversell-demo.js
 oversell.test.js
 ai-log.md
+
+## Build 6
+
+### Prompt: Frontend on mock data
+- **What I asked:**
+  Implement the Build 6 browser website using plain HTML, CSS and browser ES modules, with mock event data, search/filter/sort, ticket selection, checkout countdown and mock payment retry behavior.
+- **What came back:**
+  A completed mock-data API boundary, reusable DOM helper, event browsing and detail pages, whole-cents price formatting, quantity limits, sold-out tiers, countdown checkout and responsive styling.
+- **What was wrong (or "nothing"):**
+  The existing `api.js` called the real server, even though Build 6 required mock data. It was replaced with an asynchronous in-memory mock API. The existing currency helper also needed to divide cents by 100, and the event page now uses the booking reference rather than relying on real API login headers.
+
+## Verification
+- Direct static diagnostics: no HTML/CSS/JavaScript diagnostics found.
+- Public script check: no `fetch()` calls in `public/js` and no `innerHTML` usage in public files.
+- `api.js`: list, get, create booking and payment operations are promise-based and mock-data-only.
+- Backend suite was previously verified at 30 passed before the Build 6-only frontend changes.
+- Build 6 focused tests: 3 passed, 0 failed.
+
+##Build 6 implemented
+Added or completed:
+
+Mock event browsing and filtering
+City, search, maximum-price and sort controls
+Event detail and ticket-tier pages
+Quantity limits from 1 to 10 and available seats
+Sold-out tier states
+Mock booking creation
+Checkout countdown
+Declined-card retry behavior
+Responsive accessible styling
+Whole-cents currency formatting
+DOM-only rendering with el() helpers
+Mock API abstraction with no frontend fetch() calls
+
+## Files changed
+mockData.js
+api.js
+ui.js
+home.js
+event.js
+styles.css
+build-6.test.js
+ai-log.md
+Verification
+Build 6 focused tests: 3 passed, 0 failed
+No frontend fetch() usage
+No public innerHTML usage
+Public HTML, CSS and JavaScript diagnostics passed
+
+## Build 7
+
+### Prompt: Login, roles and connected app
+- **What I asked:**
+  Implement bearer-token authentication, password hashing and expiration, role and ownership guards, login/signup/tickets/organizer pages, real fetch API calls and Build 7 tests.
+- **What came back:**
+  Existing password, token and auth service code was substantially complete. The implementation remaining was bearer-only header removal, frontend mock-to-real API replacement, account navigation and ownership-focused test coverage.
+- **What was wrong (or "nothing"):**
+  The app previously retained legacy `x-user-id` compatibility and the public API still contained mock data. Legacy handling was removed, booking and organizer operations now use the authenticated user, and the frontend uses bearer-token fetch calls.
+
+## Verification
+- Build 7 tests: 7 passed, 0 failed.
+- Full suite: 35 passed, 0 failed.
+- Build 7 tests include login, signup, bad/expired tokens, wrong roles, cross-attendee booking ownership and cross-organizer event ownership.

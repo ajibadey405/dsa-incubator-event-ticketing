@@ -1,4 +1,5 @@
-import { fetchJson, saveToken, getToken } from '../session.js';
+import { signup } from '../api.js';
+import { saveToken, getToken } from '../session.js';
 
 const form = document.querySelector('#signup-form');
 const status = document.querySelector('#signup-status');
@@ -20,10 +21,7 @@ form?.addEventListener('submit', async (event) => {
   const role = document.querySelector('#signup-role')?.value || 'attendee';
 
   try {
-    const result = await fetchJson('/api/auth/signup', {
-      method: 'POST',
-      body: JSON.stringify({ name, email, password, role }),
-    });
+    const result = await signup({ name, email, password, role });
 
     saveToken(result.token);
     status.textContent = 'Account created.';

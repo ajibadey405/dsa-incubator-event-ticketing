@@ -211,4 +211,117 @@ describe('Build 7 auth and authorization', () => {
 
     app.close();
   });
+
+  it('blocks cross-organizer event changes and returns only the attendee own bookings', async () => {
+    const app = createApp();
+    await new Promise((resolve) => app.listen(0, resolve));
+
+    const organizerA = await request(app, '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'A', email: 'owner-a@example.com', password: 'secret123', role: 'organizer' }),
+    });
+    const organizerB = await request(app, '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'B', email: 'owner-b@example.com', password: 'secret123', role: 'organizer' }),
+    });
+
+    const event = await request(app, '/api/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${organizerA.json.token}` },
+      body: JSON.stringify({ title: 'Owned event', city: 'Lagos', venue: 'Hall', date: '2026-12-20T18:00:00Z' }),
+    });
+
+    const tier = await request(app, `/api/events/${event.json.event.id}/tiers`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${organizerA.json.token}` },
+      body: JSON.stringify({ name: 'General', price: 1000, capacity: 5 }),
+    });
+
+    const forbiddenTier = await request(app, `/api/events/${event.json.event.id}/tiers`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${organizerB.json.token}` },
+      body: JSON.stringify({ name: 'Forbidden tier', price: 2000, capacity: 5 }),
+    });
+    assert.equal(forbiddenTier.status, 403);
+
+    const attendeeA = await request(app, '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Attendee A', email: 'ticket-a@example.com', password: 'secret123', role: 'attendee' }),
+    });
+    const attendeeB = await request(app, '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Attendee B', email: 'ticket-b@example.com', password: 'secret123', role: 'attendee' }),
+    });
+
+    await request(app, `/api/events/${event.json.event.id}/publish`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${organizerA.json.token}` },
+    });
+
+    const bookingA = await request(app, '/api/bookings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${attendeeA.json.token}` },
+      body: JSON.stringify({ eventId: event.json.event.id, tierId: tier.json.tier.id, quantity: 1 }),
+    });
+
+    await request(app, '/api/bookings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${attendeeB.json.token}` },
+      body: JSON.stringify({ eventId: event.json.event.id, tierId: tier.json.tier.id, quantity: 1 }),
+    });
+
+    const listA = await request(app, '/api/bookings', {
+      headers: { Authorization: `Bearer ${attendeeA.json.token}` },
+    });
+
+    assert.equal(listA.status, 200);
+    assert.equal(listA.json.bookings.length, 1);
+    assert.equal(listA.json.bookings[0].reference, bookingA.json.booking.reference);
+
+    app.close();
+  });
+
+  it('ignores x-user-id and blocks an organizer from changing another organizer event', async () => {
+    const app = createApp();
+    await new Promise((resolve) => app.listen(0, resolve));
+
+    const organizerA = await request(app, '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'A', email: 'owner-a@example.com', password: 'secret123', role: 'organizer' }),
+    });
+    const organizerB = await request(app, '/api/auth/signup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'B', email: 'owner-b@example.com', password: 'secret123', role: 'organizer' }),
+    });
+
+    const xHeaderOnly = await request(app, '/api/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-user-id': 'fake-organizer' },
+      body: JSON.stringify({ title: 'No token event', city: 'Lagos', venue: 'Hall', date: '2026-12-16T18:00:00Z' }),
+    });
+    assert.equal(xHeaderOnly.status, 401);
+
+    const ownedEvent = await request(app, '/api/events', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${organizerA.json.token}` },
+      body: JSON.stringify({ title: 'Owned event', city: 'Lagos', venue: 'Hall', date: '2026-12-16T18:00:00Z' }),
+    });
+
+    const forbiddenTier = await request(app, `/api/events/${ownedEvent.json.event.id}/tiers`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${organizerB.json.token}` },
+      body: JSON.stringify({ name: 'General', price: 1000, capacity: 10 }),
+    });
+
+    assert.equal(forbiddenTier.status, 403);
+    assert.equal(forbiddenTier.json.error.code, 'FORBIDDEN');
+
+    app.close();
+  });
 });

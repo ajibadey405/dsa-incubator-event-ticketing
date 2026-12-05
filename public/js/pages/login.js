@@ -1,4 +1,5 @@
-import { fetchJson, saveToken, getToken } from '../session.js';
+import { login } from '../api.js';
+import { saveToken, getToken } from '../session.js';
 
 const form = document.querySelector('#login-form');
 const status = document.querySelector('#login-status');
@@ -18,10 +19,7 @@ form?.addEventListener('submit', async (event) => {
   const password = document.querySelector('#login-password')?.value || '';
 
   try {
-    const result = await fetchJson('/api/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    });
+    const result = await login({ email, password });
 
     saveToken(result.token);
     status.textContent = 'Login successful.';

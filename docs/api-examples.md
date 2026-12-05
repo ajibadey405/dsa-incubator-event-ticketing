@@ -1,11 +1,33 @@
 # API examples
 
+## Sign up
+
+```bash
+curl -X POST http://localhost:3000/api/auth/signup \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Organizer One","email":"organizer@example.com","password":"secret123","role":"organizer"}'
+```
+
+## Log in
+
+```bash
+curl -X POST http://localhost:3000/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"organizer@example.com","password":"secret123"}'
+```
+
+Save the returned token as `TOKEN`:
+
+```bash
+export TOKEN="YOUR_BEARER_TOKEN"
+```
+
 ## Create event
 
 ```bash
 curl -X POST http://localhost:3000/api/events \
   -H 'Content-Type: application/json' \
-  -H 'x-user-id: organizer-1' \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"title":"Lagos Tech Meetup","city":"Lagos","venue":"Lekki Hall","date":"2026-12-05T17:00:00Z"}'
 ```
 
@@ -14,7 +36,7 @@ curl -X POST http://localhost:3000/api/events \
 ```bash
 curl -X POST http://localhost:3000/api/events/EVT-1/tiers \
   -H 'Content-Type: application/json' \
-  -H 'x-user-id: organizer-1' \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"name":"General","price":5000,"capacity":100}'
 ```
 
@@ -22,14 +44,7 @@ curl -X POST http://localhost:3000/api/events/EVT-1/tiers \
 
 ```bash
 curl -X POST http://localhost:3000/api/events/EVT-1/publish \
-  -H 'x-user-id: organizer-1'
-```
-
-## Unpublish event
-
-```bash
-curl -X POST http://localhost:3000/api/events/EVT-1/unpublish \
-  -H 'x-user-id: organizer-1'
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 ## Search events
@@ -38,12 +53,22 @@ curl -X POST http://localhost:3000/api/events/EVT-1/unpublish \
 curl 'http://localhost:3000/api/events?city=Lagos&sortBy=date'
 ```
 
+## Sign up as attendee
+
+```bash
+curl -X POST http://localhost:3000/api/auth/signup \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Attendee One","email":"attendee@example.com","password":"secret123","role":"attendee"}'
+```
+
+Log in and save the attendee token as `ATTENDEE_TOKEN`.
+
 ## Book tickets
 
 ```bash
 curl -X POST http://localhost:3000/api/bookings \
   -H 'Content-Type: application/json' \
-  -H 'x-user-id: attendee-1' \
+  -H "Authorization: Bearer $ATTENDEE_TOKEN" \
   -d '{"eventId":"EVT-1","tierId":"TIER-1","quantity":2}'
 ```
 
@@ -52,22 +77,13 @@ curl -X POST http://localhost:3000/api/bookings \
 ```bash
 curl -X POST http://localhost:3000/api/bookings/BOOK-REF/pay \
   -H 'Content-Type: application/json' \
-  -H 'x-user-id: attendee-1' \
+  -H "Authorization: Bearer $ATTENDEE_TOKEN" \
   -d '{"cardNumber":"4111111111111111","cardholderName":"Ada Lovelace"}'
 ```
 
-## Test a declined card
-
-```bash
-curl -X POST http://localhost:3000/api/bookings/BOOK-REF/pay \
-  -H 'Content-Type: application/json' \
-  -H 'x-user-id: attendee-1' \
-  -d '{"cardNumber":"FAIL4111111111111","cardholderName":"Ada Lovelace"}'
-```
-
-## Cancel an unpaid booking
+## Cancel unpaid booking
 
 ```bash
 curl -X POST http://localhost:3000/api/bookings/BOOK-REF/cancel \
-  -H 'x-user-id: attendee-1'
+  -H "Authorization: Bearer $ATTENDEE_TOKEN"
 ```

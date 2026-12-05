@@ -107,17 +107,10 @@ async function resolveRequestUser(request, repository) {
         }
       } catch {
         request.user = null;
+        request.authMode = 'invalid-bearer';
+        return;
       }
     }
-  }
-
-  const legacyUserId = request.headers['x-user-id'] || request.headers['X-User-Id'];
-  if (typeof legacyUserId === 'string' && legacyUserId.trim()) {
-    const id = legacyUserId.trim();
-    const user = await repository.getUserById(id);
-    request.user = user || { id, role: 'attendee' };
-    request.authMode = 'legacy';
-    return;
   }
 
   request.user = null;
