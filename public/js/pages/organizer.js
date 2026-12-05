@@ -1,6 +1,6 @@
 import { getToken, clearToken } from '../session.js';
 import { el } from '../ui.js';
-import { createEvent, createTier, getCurrentUser, publishEvent } from '../api.js';
+import { createEvent, createTier, getCurrentUser, listMyEvents, publishEvent, unpublishEvent } from '../api.js';
 
 const root = document.querySelector('#organizer-root');
 
@@ -67,6 +67,34 @@ async function loadOrganizerDashboard() {
       }
     });
 
+    const events = await listMyEvents();
+    const eventsList = el('div', { className: 'events-list' }, [
+      el('h2', {}, ['My Events']),
+      ...(events.length ? events.map((event) =>
+        el('div', { className: 'event-item' }, [
+          el('h3', {}, [event.title]),
+          el('p', {}, [`${event.city} · ${event.venue || 'Venue not set'}`]),
+          el('p', {}, [`Status: ${event.status}`]),
+          el('button', {
+            type: 'button',
+            className: 'primary-button',
+            onClick: async () => {
+              try {
+                if (event.status === 'published') {
+                  await unpublishEvent(event.id);
+                } else {
+                  await publishEvent(event.id);
+                }
+                await loadOrganizerDashboard();
+              } catch (error) {
+                alert(error.message || 'Could not update event status.');
+              }
+            },
+          }, [event.status === 'published' ? 'Unpublish' : 'Publish']),
+        ])
+      ) : [el('p', { className: 'empty' }, ['No events created yet.'])]),
+    ]);
+
     root.replaceChildren(
       el('section', { className: 'home-page' }, [
         el('h1', {}, ['Organizer dashboard']),
@@ -79,6 +107,7 @@ async function loadOrganizerDashboard() {
           },
         }, ['Log out']),
         form,
+        eventsList,
       ])
     );
   } catch (error) {

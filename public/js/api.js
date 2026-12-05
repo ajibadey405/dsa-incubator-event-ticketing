@@ -27,7 +27,7 @@ export async function createBooking(payload) {
     ...booking,
     amountCents: booking.amountCents,
     total: booking.amountCents,
-    expiresAt: Date.now() + 10 * 60 * 1000
+    expiresAt: booking.holdUntil ? new Date(booking.holdUntil).getTime() : Date.now() + 10 * 60 * 1000
   };
 }
 
@@ -125,4 +125,9 @@ export async function acceptWaitlistOffer(offerId) {
 export async function listWaitlistOffers() {
   const result = await fetchJson('/api/waitlist/offers');
   return result.offers || [];
+}
+
+export async function listMyEvents() {
+  const result = await fetchJson('/api/my/events');
+  return result.events || [];
 }

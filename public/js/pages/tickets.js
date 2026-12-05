@@ -39,6 +39,13 @@ async function loadTickets() {
         el('h2', { text: `Reference: ${booking.reference}` }),
         el('p', { text: `Tickets: ${booking.quantity}` }),
         el('p', { text: `Amount: ${formatPriceCents(booking.amountCents)}` }),
+        booking.status === 'paid' && booking.ticketToken
+          ? el('div', { className: 'ticket-token-card' }, [
+              el('strong', { text: 'Signed ticket code' }),
+              el('code', { text: booking.ticketToken }),
+              el('p', { className: 'muted', text: 'Vendored public/js/qr.js is not present, so a visual QR image cannot be generated yet.' })
+            ])
+          : null,
       ]);
 
       if (booking.status === 'pending' || booking.status === 'paid') {
@@ -68,6 +75,10 @@ async function loadTickets() {
             }
           }, ['Cancel booking'])
         );
+      }
+
+      if (booking.status === 'paid' && !booking.ticketToken) {
+        item.appendChild(el('p', { className: 'error-message' }, ['Signed ticket code unavailable.']))
       }
 
       list.appendChild(item);

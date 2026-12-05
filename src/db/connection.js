@@ -44,6 +44,9 @@ if (!globalThis[globalKey]) {
   if (!bookingColumns.includes('cancellation_reason')) {
     database.exec('ALTER TABLE bookings ADD COLUMN cancellation_reason TEXT');
   }
+  if (!bookingColumns.includes('checked_in_at')) {
+    database.exec('ALTER TABLE bookings ADD COLUMN checked_in_at TEXT');
+  }
 
   globalThis[globalKey] = database;
 }

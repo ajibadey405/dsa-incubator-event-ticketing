@@ -47,11 +47,15 @@ export function createBookingService(repository, paymentGateway = { charge: char
       }
 
       if (booking.status === 'pending') {
-        const result = await paymentGateway.charge({
-          amountCents: booking.amountCents,
-          cardNumber: payment?.cardNumber,
-          cardholderName: payment?.cardholderName,
-        });
+        const result = payment?.paymentToken !== undefined
+          ? payment.paymentToken === 'tok_success'
+            ? { ok: true, amountCents: booking.amountCents }
+            : { ok: false, reason: 'PAYMENT_DECLINED' }
+          : await paymentGateway.charge({
+              amountCents: booking.amountCents,
+              cardNumber: payment?.cardNumber,
+              cardholderName: payment?.cardholderName,
+            });
 
         if (!result.ok) {
           throw Object.assign(new Error('Card declined.'), { code: 'PAYMENT_DECLINED', statusCode: 402 });
@@ -62,10 +66,6 @@ export function createBookingService(repository, paymentGateway = { charge: char
         return repository.saveBooking(updated);
       }
 
-      if (booking.status !== 'paid') {
-        throw Object.assign(new Error('This booking cannot be paid in its current state.'), { code: 'INVALID_TRANSITION', statusCode: 400 });
-      }
-
       if (booking.status === 'cancelled') {
         if (booking.cancellationReason === 'expired') {
           throw new DomainError('BOOKING_EXPIRED', 'This booking hold has expired.', 410);
@@ -73,7 +73,11 @@ export function createBookingService(repository, paymentGateway = { charge: char
         throw new DomainError('INVALID_TRANSITION', 'This booking cannot be paid in its current state.');
       }
 
-      throw Object.assign(new Error('Booking is already paid.'), { code: 'INVALID_TRANSITION', statusCode: 400 });
+      if (booking.status === 'paid') {
+        throw Object.assign(new Error('Booking is already paid.'), { code: 'INVALID_TRANSITION', statusCode: 400 });
+      }
+
+      throw Object.assign(new Error('This booking cannot be paid in its current state.'), { code: 'INVALID_TRANSITION', statusCode: 400 });
     },
 
     async cancelBooking(reference, userId) {

@@ -43,8 +43,8 @@ function renderEvents(events) {
   }
 
   events.forEach((event) => {
-    const minimumPrice = Math.min(...event.tiers.map((tier) => tier.price));
-    const seatsLeft = event.tiers.reduce((sum, tier) => sum + Math.max(0, tier.capacity - tier.sold), 0);
+    const minimumPrice = event.minPriceCents ?? (event.tiers?.length ? Math.min(...event.tiers.map((tier) => tier.price ?? tier.priceCents)) : 0);
+    const seatsLeft = event.seatsLeft ?? 0;
 
     const card = el('article', { className: 'event-card' }, [
       el('div', { className: 'event-card-top' }, [

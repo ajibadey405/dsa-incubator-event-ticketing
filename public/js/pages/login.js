@@ -10,10 +10,12 @@ if (getToken()) {
 
 form?.addEventListener('submit', async (event) => {
   event.preventDefault();
+  const button = form.querySelector('button[type="submit"]');
   if (!status) return;
 
   status.textContent = 'Logging in...';
   status.className = 'muted';
+  if (button) { button.disabled = true; button.textContent = 'Logging in…'; }
 
   const email = document.querySelector('#login-email')?.value?.trim() || '';
   const password = document.querySelector('#login-password')?.value || '';
@@ -30,5 +32,8 @@ form?.addEventListener('submit', async (event) => {
   } catch (error) {
     status.textContent = error.message || 'Login failed.';
     status.className = 'error-message';
+  } finally {
+    const button = form?.querySelector('button[type="submit"]');
+    if (button) { button.disabled = false; button.textContent = 'Login'; }
   }
 });

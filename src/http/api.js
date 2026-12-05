@@ -1,15 +1,18 @@
 import { createEventService } from '../services/eventService.js';
 import { createBookingService } from '../services/bookingService.js';
 import { createWaitlistService } from '../services/waitlistService.js';
+import { createCheckinService } from '../services/checkinService.js';
 import { DomainError } from '../domain/errors.js';
 import { createMockPaymentGateway } from '../lib/mockPaymentGateway.js';
 import { createClock } from '../lib/clock.js';
+import { signTicketToken } from '../lib/ticketToken.js';
 
 export function createApi(repository, paymentGateway = createMockPaymentGateway()) {
   const eventService = createEventService(repository);
   const bookingService = createBookingService(repository, paymentGateway);
   const clock = createClock();
   const waitlistService = createWaitlistService(repository, clock);
+  const checkinService = createCheckinService(repository);
 
   return {
     async createEvent(req, res) {
@@ -65,10 +68,15 @@ export function createApi(repository, paymentGateway = createMockPaymentGateway(
         if (query.has('maxPriceCents')) criteria.maxPriceCents = Number(query.get('maxPriceCents'));
         else if (query.has('maxPrice')) criteria.maxPriceCents = Number(query.get('maxPrice'));
         if (query.has('onlyAvailable')) criteria.onlyAvailable = query.get('onlyAvailable') === 'true';
-        const sortBy = query.get('sortBy') || 'date';
-        const events = await eventService.listEvents(criteria, sortBy);
+        const sortBy = query.get('sort') || query.get('sortBy') || 'date';
+        const limitValue = query.has('limit') ? Number(query.get('limit')) : undefined;
+        const offsetValue = query.has('offset') ? Number(query.get('offset')) : undefined;
+        const limit = Number.isInteger(limitValue) && limitValue > 0 ? Math.min(limitValue, 100) : undefined;
+        const offset = Number.isInteger(offsetValue) && offsetValue >= 0 ? offsetValue : 0;
+        const allEvents = await eventService.listEvents(criteria, sortBy);
+        const page = limit === undefined ? allEvents : allEvents.slice(offset, offset + limit);
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ events }));
+        res.end(JSON.stringify({ events: page, total: allEvents.length, limit: limit ?? allEvents.length, offset }));
       } catch (error) {
         sendError(res, error);
       }
@@ -78,8 +86,16 @@ export function createApi(repository, paymentGateway = createMockPaymentGateway(
       try {
         const userId = req.user.id;
         const bookings = await repository.listBookingsForUser(userId);
+        const bookingsWithTickets = bookings.map((booking) => {
+          if (booking.status !== 'paid') return booking;
+          try {
+            return { ...booking, ticketToken: signTicketToken({ bookingReference: booking.reference }) };
+          } catch {
+            return { ...booking };
+          }
+        });
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ bookings }));
+        res.end(JSON.stringify({ bookings: bookingsWithTickets }));
       } catch (error) {
         sendError(res, error);
       }
@@ -94,8 +110,17 @@ export function createApi(repository, paymentGateway = createMockPaymentGateway(
           userId: req.user.id,
           quantity: Number(body.quantity),
         });
+        const responseBooking = booking.status === 'paid'
+          ? (() => {
+              try {
+                return { ...booking, ticketToken: signTicketToken({ bookingReference: booking.reference }) };
+              } catch {
+                return { ...booking };
+              }
+            })()
+          : { ...booking, holdUntil: new Date(Date.now() + 10 * 60 * 1000).toISOString() };
         res.writeHead(201, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ booking }));
+        res.end(JSON.stringify({ booking: responseBooking }));
       } catch (error) {
         sendError(res, error);
       }
@@ -105,8 +130,17 @@ export function createApi(repository, paymentGateway = createMockPaymentGateway(
       try {
         const body = await readJson(req);
         const booking = await bookingService.payBooking(params.reference, req.user.id, body);
+        const responseBooking = booking.status === 'paid'
+          ? (() => {
+              try {
+                return { ...booking, ticketToken: signTicketToken({ bookingReference: booking.reference }) };
+              } catch {
+                return { ...booking };
+              }
+            })()
+          : { ...booking, holdUntil: new Date(Date.now() + 10 * 60 * 1000).toISOString() };
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ booking }));
+        res.end(JSON.stringify({ booking: responseBooking }));
       } catch (error) {
         sendError(res, error);
       }
@@ -185,6 +219,45 @@ export function createApi(repository, paymentGateway = createMockPaymentGateway(
         sendError(res, error);
       }
     },
+
+    async checkin(req, res) {
+      try {
+        const body = await readJson(req);
+        const result = await checkinService.checkIn({
+          code: body.code,
+          staffUserId: req.user.id,
+          eventId: body.eventId
+        });
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(result));
+      } catch (error) {
+        const statusCode = error?.code === 'DUPLICATE' ? 409 : error?.statusCode || 400;
+        sendError(res, { ...error, statusCode });
+      }
+    },
+
+    async listOwnedEvents(req, res) {
+      try {
+        const events = await repository.listOwnedEventsForOrganizer(req.user.id);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ events }));
+      } catch (error) {
+        sendError(res, error);
+      }
+    },
+
+    async getBooking(req, res, params) {
+      try {
+        const booking = await repository.getBookingByReference(params.reference);
+        if (booking.userId !== req.user.id) {
+          throw Object.assign(new Error('Booking not found.'), { code: 'NOT_FOUND', statusCode: 404 });
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ booking }));
+      } catch (error) {
+        sendError(res, error);
+      }
+    },
   };
 }
 
@@ -211,5 +284,11 @@ function sendError(response, error) {
   const code = error?.code || 'VALIDATION';
   const message = error?.message || 'Request failed.';
   response.writeHead(statusCode, { 'Content-Type': 'application/json' });
-  response.end(JSON.stringify({ error: { code, message } }));
+  response.end(JSON.stringify({
+    error: {
+      code,
+      message,
+      ...(error?.firstUsedAt ? { firstUsedAt: error.firstUsedAt } : {})
+    }
+  }));
 }

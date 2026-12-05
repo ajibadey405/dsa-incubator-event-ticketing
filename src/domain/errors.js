@@ -17,6 +17,8 @@ export class DomainError extends Error {
       ALREADY_ON_WAITLIST: 409,
       OFFER_EXPIRED: 409,
       BOOKING_EXPIRED: 410,
+      INVALID: 400,
+      DUPLICATE: 409,
     }[code] ?? 400;
   }
 }
@@ -35,4 +37,6 @@ export const DOMAIN_CODES = Object.freeze({
   ALREADY_ON_WAITLIST: 'ALREADY_ON_WAITLIST',
   OFFER_EXPIRED: 'OFFER_EXPIRED',
   BOOKING_EXPIRED: 'BOOKING_EXPIRED',
+  INVALID: 'INVALID',
+  DUPLICATE: 'DUPLICATE',
 });

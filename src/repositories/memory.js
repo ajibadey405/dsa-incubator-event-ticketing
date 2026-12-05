@@ -145,10 +145,15 @@ export class InMemoryRepository {
     return this.saveTier(tier);
   }
 
-  async compareAndSetBookingStatus(reference, fromStatus, toStatus, cancellationReason = null) {
+  async compareAndSetBookingStatus(reference, fromStatus, toStatus, cancellationReason = null, checkedAt = null) {
     const booking = this.bookingsByReference.get(reference);
     if (!booking || booking.status !== fromStatus) return null;
-    const updated = { ...booking, status: toStatus, cancellationReason: cancellationReason ?? booking.cancellationReason ?? null };
+    const updated = {
+      ...booking,
+      status: toStatus,
+      cancellationReason: cancellationReason ?? booking.cancellationReason ?? null,
+      checkedInAt: toStatus === 'checked_in' ? (booking.checkedInAt || checkedAt || new Date().toISOString()) : booking.checkedInAt ?? null
+    };
     this.bookings.set(booking.id, updated);
     this.bookingsByReference.set(reference, updated);
     return updated;
@@ -246,5 +251,14 @@ export class InMemoryRepository {
   async listSeatOffersForUser(userId) {
     this.seatOffers ||= [];
     return this.seatOffers.filter((offer) => offer.userId === userId && offer.status === 'active');
+  }
+
+  async recordCheckin(reference, staffUserId, checkedAt) {
+    const booking = this.bookingsByReference.get(reference);
+    if (!booking) return false;
+    const updated = { ...booking, checkedInAt: booking.checkedInAt || checkedAt, checkedInBy: booking.checkedInBy || staffUserId };
+    this.bookings.set(booking.id, updated);
+    this.bookingsByReference.set(reference, updated);
+    return true;
   }
 }

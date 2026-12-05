@@ -9,6 +9,8 @@ import { createAuthRoutes } from '../routes/auth.js';
 import { requireUser, requireRole } from './guards.js';
 import { verifyToken } from '../lib/token.js';
 import { createMockPaymentGateway } from '../lib/mockPaymentGateway.js';
+import { applySecurityHeaders } from './securityHeaders.js';
+import { createRateLimiter } from '../lib/rateLimit.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -140,7 +142,13 @@ export function createApp({ repository = new InMemoryRepository(), paymentGatewa
     { method: 'POST', path: '/waitlist/offers/:offerId/accept', handler: requireRole(['attendee'], api.acceptWaitlistOffer, repository) },
     { method: 'GET', path: '/bookings/:reference/cancellation-preview', handler: requireRole(['attendee'], api.previewCancellation, repository) },
     { method: 'GET', path: '/waitlist/offers', handler: requireRole(['attendee'], api.listWaitlistOffers, repository) },
+    { method: 'POST', path: '/checkin', handler: requireRole(['staff'], api.checkin, repository) },
+    { method: 'GET', path: '/my/events', handler: requireRole(['organizer'], api.listOwnedEvents, repository) },
+    { method: 'GET', path: '/bookings/:reference', handler: requireRole(['attendee'], api.getBooking, repository) },
   ]);
+
+  const loginLimiter = createRateLimiter({ limit: 10, windowMs: 60 * 1000 });
+  const checkinLimiter = createRateLimiter({ limit: 20, windowMs: 60 * 1000 });
 
   const app = createServer(async (request, response) => {
     try {
@@ -150,12 +158,26 @@ export function createApp({ repository = new InMemoryRepository(), paymentGatewa
       const pathname = url.pathname;
       const contentType = String(request.headers['content-type'] || '');
 
+      applySecurityHeaders(response);
+
       if (hasTraversalAttempt(rawUrl)) {
         sendJson(response, 403, { error: { code: 'FORBIDDEN', message: 'Access denied.' } });
         return;
       }
 
       await resolveRequestUser(request, repository);
+
+      const clientIp = request.socket?.remoteAddress || 'unknown';
+
+      if (pathname === '/api/auth/login' && method === 'POST' && !loginLimiter.isAllowed(clientIp)) {
+        sendJson(response, 429, { error: { code: 'RATE_LIMITED', message: 'Too many login attempts.' } });
+        return;
+      }
+
+      if (pathname === '/api/checkin' && method === 'POST' && !checkinLimiter.isAllowed(clientIp)) {
+        sendJson(response, 429, { error: { code: 'RATE_LIMITED', message: 'Too many check-in attempts.' } });
+        return;
+      }
 
       if (method !== 'GET' && (contentType.includes('application/json') || request.headers['content-length'] !== undefined)) {
         try {

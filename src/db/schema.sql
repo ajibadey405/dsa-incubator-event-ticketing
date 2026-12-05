@@ -37,10 +37,11 @@ CREATE TABLE IF NOT EXISTS bookings (
   user_id TEXT NOT NULL,
   quantity INTEGER NOT NULL CHECK (quantity > 0),
   amount_cents INTEGER NOT NULL CHECK (amount_cents >= 0),
-  status TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'cancelled', 'refunded')) DEFAULT 'pending',
+  status TEXT NOT NULL CHECK (status IN ('pending', 'paid', 'cancelled', 'refunded', 'checked_in')) DEFAULT 'pending',
   reference TEXT NOT NULL UNIQUE,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   cancellation_reason TEXT,
+  checked_in_at TEXT,
   FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE,
   FOREIGN KEY (tier_id) REFERENCES ticket_tiers(id) ON DELETE RESTRICT
 );

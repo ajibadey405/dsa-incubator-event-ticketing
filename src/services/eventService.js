@@ -8,7 +8,8 @@ export function createEventService(repository) {
         throw new DomainError('FORBIDDEN', 'Only organizers can create events.');
       }
 
-      if (!input || !input.title || !input.city || !input.date) {
+      const startsAt = input.startsAt || input.date;
+      if (!input || !input.title || !input.city || !startsAt) {
         throw new DomainError('VALIDATION', 'title, city and date are required.');
       }
 
@@ -17,7 +18,7 @@ export function createEventService(repository) {
         title: input.title,
         city: input.city,
         venue: input.venue || '',
-        startsAt: input.date,
+        startsAt,
         status: 'draft',
         organizerId: user.id,
       };
@@ -31,7 +32,8 @@ export function createEventService(repository) {
         throw new DomainError('FORBIDDEN', 'You can only change your own events.');
       }
 
-      if (!tierInput || !tierInput.name || !Number.isInteger(tierInput.price) || tierInput.capacity < 1) {
+      const priceCents = tierInput.priceCents ?? tierInput.price;
+      if (!tierInput || !tierInput.name || !Number.isInteger(priceCents) || priceCents < 0 || !Number.isInteger(tierInput.capacity) || tierInput.capacity < 1) {
         throw new DomainError('VALIDATION', 'Tier name, integer price and capacity are required.');
       }
 
@@ -39,7 +41,7 @@ export function createEventService(repository) {
         id: tierInput.id,
         eventId,
         name: tierInput.name,
-        price: tierInput.price,
+        price: priceCents,
         capacity: tierInput.capacity,
         sold: 0,
       };
@@ -102,6 +104,7 @@ export function createEventService(repository) {
           eventId: tier.eventId,
           name: tier.name,
           price: tier.price,
+          priceCents: tier.price,
           capacity: tier.capacity,
           sold: tier.sold,
         })),

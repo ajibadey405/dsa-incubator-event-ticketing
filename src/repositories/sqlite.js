@@ -274,10 +274,10 @@ export class SQLiteRepository {
     return this.getTierByEvent(eventId, tierId);
   }
 
-  async compareAndSetBookingStatus(reference, fromStatus, toStatus, cancellationReason = null) {
+  async compareAndSetBookingStatus(reference, fromStatus, toStatus, cancellationReason = null, checkedAt = null) {
     const result = this.db.prepare(
-      'UPDATE bookings SET status = ?, cancellation_reason = COALESCE(?, cancellation_reason) WHERE reference = ? AND status = ?'
-    ).run(toStatus, cancellationReason, reference, fromStatus);
+      'UPDATE bookings SET status = ?, cancellation_reason = COALESCE(?, cancellation_reason), checked_in_at = CASE WHEN ? = ? THEN COALESCE(checked_in_at, ?) ELSE checked_in_at END WHERE reference = ? AND status = ?'
+    ).run(toStatus, cancellationReason, toStatus, 'checked_in', checkedAt, reference, fromStatus);
 
     if (result.changes !== 1) return null;
     return this.getBookingByReference(reference);
@@ -439,5 +439,30 @@ export class SQLiteRepository {
       status: row.status,
       expiresAt: row.expires_at
     }));
+  }
+
+  async checkInUser(bookingId, checkedInAt) {
+    const result = this.db.prepare(
+      'UPDATE bookings SET checked_in_at = ?, status = "checked_in" WHERE id = ?'
+    ).run(checkedInAt, bookingId);
+
+    if (result.changes !== 1) {
+      throw new DomainError('NOT_FOUND', 'Booking not found or already checked in.');
+    }
+
+    return this.getBookingByReference(bookingId);
+  }
+
+  async getCheckInStatus(bookingId) {
+    const row = this.db.prepare('SELECT checked_in_at FROM bookings WHERE id = ?').get(bookingId);
+    if (!row) throw new DomainError('NOT_FOUND', 'Booking not found.');
+    return { checkedInAt: row.checked_in_at ?? null };
+  }
+
+  async recordCheckin(reference, staffUserId, checkedAt) {
+    const result = this.db.prepare(
+      'UPDATE bookings SET checked_in_at = COALESCE(checked_in_at, ?) WHERE reference = ? AND status = ?'
+    ).run(checkedAt, reference, 'checked_in');
+    return result.changes === 1;
   }
 }

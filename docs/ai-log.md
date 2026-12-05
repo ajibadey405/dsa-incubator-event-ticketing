@@ -227,3 +227,76 @@ Public HTML, CSS and JavaScript diagnostics passed
 - Refund policy and Build 8 tests: 10 passed, 0 failed.
 - Combined Build 7 and Build 8 focused tests: 17 passed, 0 failed.
 - Full project suite: 45 passed, 0 failed.
+
+## Build 8 implemented
+Completed
+Controllable clock module
+Pure refund-policy calculation
+Refund boundary tests
+Paid cancellation refund preview
+Compare-and-set cancellation/refund status
+Exact seat release without duplicate cancellation releases
+Waitlist join and duplicate validation
+FIFO seat offers
+Offer expiry and passing to the next attendee
+Expired unpaid hold maintenance
+Waitlist and offer API routes
+Ticket-page refund preview and waitlist/offer UI
+Build 8 AI log entry
+
+## Build 9
+
+### Prompt: QR check-in, CI, security and demo readiness
+- **What I asked:**
+  Implement signed ticket tokens, staff-only atomic check-in, security headers, rate limiting, CI workflow, security documentation and Build 9 tests.
+- **What came back:**
+  A separate HMAC ticket-token module, staff check-in service and route, atomic paid-to-checked-in status handling, duplicate/cancelled/different-event validation, security headers, IP limiters, check-in page, CI workflow, environment template and security checklist.
+- **What was wrong (or "nothing"):**
+  The expected vendored `public/js/qr.js` encoder was not present in the workspace, so no QR library or encoder implementation was fabricated. The paid-ticket UI now exposes the signed token and clearly records the missing encoder dependency. Live server smoke verification confirmed security headers and Build 9 tests passed.
+
+## Verification
+- Build 9 tests: 6 passed, 0 failed.
+- Full suite: 51 passed, 0 failed.
+- Security headers: CSP, X-Content-Type-Options, Referrer-Policy and Permissions-Policy were returned on `/health`.
+- QR encoder dependency: blocked because `public/js/qr.js` was not supplied.
+
+## Build 9 implementation complete
+Implemented
+HMAC-SHA256 signed ticket tokens
+Separate ticket-signing environment secret
+Staff-only /api/checkin
+Atomic paid-to-checked_in updates
+Duplicate scan detection
+Cancelled/refunded ticket rejection
+Event mismatch rejection
+Concurrent scan protection
+Security headers
+Login and check-in rate limiting
+Staff check-in page
+CI workflow
+Security checklist
+Environment variable template
+Signed paid-ticket token display
+Build 9 tests and AI log entry
+
+## Reference-project integration pass
+
+### Prompt: Align dsa-incubator with the reference project patterns
+- **What I asked:**
+  Compare `dsa-incubator` with `das-2026-capstone-project`, retain the main project's Build 2–9 implementation, improve the API/UI logic and make the frontend genuinely functional without making the implementation visibly copied.
+- **What came back:**
+  A cleaner pagination response shape, added `sort` and `limit/offset` aliases, organizer-owned-event routes, own-booking detail route, explicit holdUntil/hold countdown handling, paymentToken compatibility, dynamic role navigation, network/session error handling and working create/publish/booking flows.
+- **What was wrong (or "nothing"):**
+  The main UI initially assumed event cards contained `tiers` even though the API returns summaries. The API also needed explicit hold/paid response normalization and the payment success fix initially failed when no ticket secret existed in tests. Those gaps were corrected without weakening production ticket verification.
+
+## Verification
+- Full suite after integration: 51 tests passed, 0 failed.
+- Organizer smoke test: signup, event create, tier create and publish passed.
+- Attendee smoke test: signup, booking and payment returned paid status and a signed ticket code.
+- Paginated event API returned `{ events, total, limit, offset }` as designed.
+
+## Final integration verification
+- Full suite: 51 tests passed, 0 failed.
+- Latest server restarted on port 3000.
+- Public health and paginated event routes responded successfully.
+- Security, authentication, organizer, attendee and check-in flows remained functional after UI/API integration.

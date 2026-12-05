@@ -187,7 +187,8 @@ function renderCheckout(event, tier, booking) {
         payButton.textContent = 'Processing…';
 
         try {
-          const response = await pay(booking.reference, { cardNumber, cardholderName });
+          const paymentToken = cardNumber.toUpperCase().includes('FAIL') ? 'tok_declined' : 'tok_success';
+          const response = await pay(booking.reference, { paymentToken, cardNumber, cardholderName });
           if (response.ok) {
             if (countdownTimer) clearInterval(countdownTimer);
             checkout.replaceChildren(
