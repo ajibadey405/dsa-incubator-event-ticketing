@@ -134,4 +134,10 @@ export class InMemoryRepository {
   async listBookingsForUser(userId) {
     return [...this.bookings.values()].filter((booking) => booking.userId === userId);
   }
+
+  async releaseSeats(eventId, tierId, quantity) {
+    const tier = await this.getTierByEvent(eventId, tierId);
+    tier.sold = Math.max(0, tier.sold - quantity);
+    return this.saveTier(tier);
+  }
 }

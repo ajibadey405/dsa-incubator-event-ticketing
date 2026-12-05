@@ -14,3 +14,11 @@ export async function chargeCard({ amountCents, cardNumber, cardholderName } = {
     cardholderName,
   };
 }
+
+export function createMockPaymentGateway() {
+  return {
+    async charge(payment) {
+      return chargeCard(payment);
+    },
+  };
+}

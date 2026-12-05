@@ -1,10 +1,11 @@
 import { createEventService } from '../services/eventService.js';
 import { createBookingService } from '../services/bookingService.js';
 import { DomainError } from '../domain/errors.js';
+import { createMockPaymentGateway } from '../lib/mockPaymentGateway.js';
 
-export function createApi(repository) {
+export function createApi(repository, paymentGateway = createMockPaymentGateway()) {
   const eventService = createEventService(repository);
-  const bookingService = createBookingService(repository);
+  const bookingService = createBookingService(repository, paymentGateway);
 
   return {
     async createEvent(req, res) {
@@ -39,6 +40,16 @@ export function createApi(repository) {
       }
     },
 
+    async unpublishEvent(req, res, params) {
+      try {
+        const event = await eventService.unpublishEvent(params.eventId, req.user);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ event }));
+      } catch (error) {
+        sendError(res, error);
+      }
+    },
+
     async searchEvents(req, res) {
       try {
         const query = new URL(req.url, 'http://localhost').searchParams;
@@ -48,6 +59,7 @@ export function createApi(repository) {
         if (query.has('from')) criteria.from = query.get('from');
         if (query.has('to')) criteria.to = query.get('to');
         if (query.has('maxPriceCents')) criteria.maxPriceCents = Number(query.get('maxPriceCents'));
+        else if (query.has('maxPrice')) criteria.maxPriceCents = Number(query.get('maxPrice'));
         if (query.has('onlyAvailable')) criteria.onlyAvailable = query.get('onlyAvailable') === 'true';
         const sortBy = query.get('sortBy') || 'date';
         const events = await eventService.listEvents(criteria, sortBy);
@@ -75,7 +87,7 @@ export function createApi(repository) {
         const booking = await bookingService.createBooking({
           eventId: body.eventId,
           tierId: body.tierId,
-          userId: req.user.id,
+          userId: req.authMode === 'none' && body.userId ? body.userId : req.user.id,
           quantity: Number(body.quantity),
         });
         res.writeHead(201, { 'Content-Type': 'application/json' });

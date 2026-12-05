@@ -21,6 +21,25 @@ if (!globalThis[globalKey]) {
   const schemaSql = readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
   database.exec(schemaSql);
 
+  const userColumns = database.prepare('PRAGMA table_info(users)').all().map((column) => column.name);
+
+  if (!userColumns.includes('email')) {
+    database.exec('ALTER TABLE users ADD COLUMN email TEXT');
+  }
+  if (!userColumns.includes('password_hash')) {
+    database.exec('ALTER TABLE users ADD COLUMN password_hash TEXT');
+  }
+  if (!userColumns.includes('role')) {
+    database.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'attendee'");
+  }
+
+  database.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL');
+
+  const eventColumns = database.prepare('PRAGMA table_info(events)').all().map((column) => column.name);
+  if (!eventColumns.includes('organizer_id')) {
+    database.exec('ALTER TABLE events ADD COLUMN organizer_id TEXT');
+  }
+
   globalThis[globalKey] = database;
 }
 

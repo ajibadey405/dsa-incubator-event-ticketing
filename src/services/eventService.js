@@ -61,6 +61,14 @@ export function createEventService(repository) {
       return repository.saveEvent(published);
     },
 
+    async unpublishEvent(eventId, user) {
+      const event = await repository.getEvent(eventId);
+      if (user && event.organizerId && event.organizerId !== user.id) {
+        throw new DomainError('FORBIDDEN', 'You can only change your own events.');
+      }
+      return repository.saveEvent({ ...event, status: 'draft' });
+    },
+
     async listEvents(criteria = {}, sortBy = 'date') {
       const events = await repository.listEvents({ publishedOnly: true });
       const summaries = await Promise.all(

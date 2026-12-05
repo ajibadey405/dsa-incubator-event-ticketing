@@ -2,7 +2,7 @@ import { DomainError } from '../domain/errors.js';
 import { assertTransition } from '../domain/bookingStateMachine.js';
 import { chargeCard } from '../lib/mockPaymentGateway.js';
 
-export function createBookingService(repository) {
+export function createBookingService(repository, paymentGateway = { charge: chargeCard }) {
   return {
     async createBooking({ eventId, tierId, userId, quantity }) {
       if (!eventId || !tierId || !userId || !Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
@@ -45,7 +45,7 @@ export function createBookingService(repository) {
       }
 
       if (booking.status === 'pending') {
-        const result = await chargeCard({
+        const result = await paymentGateway.charge({
           amountCents: booking.amountCents,
           cardNumber: payment?.cardNumber,
           cardholderName: payment?.cardholderName,
@@ -81,6 +81,15 @@ export function createBookingService(repository) {
 
       const updated = { ...booking, status: 'cancelled' };
       assertTransition('pending', 'cancelled');
+
+      if (typeof repository.releaseSeats === 'function') {
+        await repository.releaseSeats(booking.eventId, booking.tierId, booking.quantity);
+      } else {
+        const tier = await repository.getTierByEvent(booking.eventId, booking.tierId);
+        tier.sold = Math.max(0, tier.sold - booking.quantity);
+        await repository.saveTier(tier);
+      }
+
       return repository.saveBooking(updated);
     },
   };

@@ -3,11 +3,12 @@ import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRouter } from './router.js';
-import { SQLiteRepository } from '../repositories/sqlite.js';
+import { InMemoryRepository } from '../repositories/memory.js';
 import { createApi } from './api.js';
 import { createAuthRoutes } from '../routes/auth.js';
 import { requireUser, requireRole } from './guards.js';
 import { verifyToken } from '../lib/token.js';
+import { createMockPaymentGateway } from '../lib/mockPaymentGateway.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -101,6 +102,7 @@ async function resolveRequestUser(request, repository) {
         const user = await repository.getUserById(payload.sub);
         if (user) {
           request.user = user;
+          request.authMode = 'bearer';
           return;
         }
       } catch {
@@ -111,17 +113,19 @@ async function resolveRequestUser(request, repository) {
 
   const legacyUserId = request.headers['x-user-id'] || request.headers['X-User-Id'];
   if (typeof legacyUserId === 'string' && legacyUserId.trim()) {
-    const user = await repository.getUserById(legacyUserId);
-    request.user = user || { id: legacyUserId, role: 'attendee' };
+    const id = legacyUserId.trim();
+    const user = await repository.getUserById(id);
+    request.user = user || { id, role: 'attendee' };
+    request.authMode = 'legacy';
     return;
   }
 
   request.user = null;
+  request.authMode = 'none';
 }
 
-export function createApp() {
-  const repository = new SQLiteRepository();
-  const api = createApi(repository);
+export function createApp({ repository = new InMemoryRepository(), paymentGateway = createMockPaymentGateway() } = {}) {
+  const api = createApi(repository, paymentGateway);
   const authRoutes = createAuthRoutes(repository);
   const router = createRouter([
     { method: 'GET', path: '/health', handler: (_req, res) => sendJson(res, 200, { status: 'ok' }) },
@@ -131,6 +135,7 @@ export function createApp() {
     { method: 'POST', path: '/events', handler: requireRole(['organizer'], api.createEvent, repository) },
     { method: 'POST', path: '/events/:eventId/tiers', handler: requireRole(['organizer'], api.createTier, repository) },
     { method: 'POST', path: '/events/:eventId/publish', handler: requireRole(['organizer'], api.publishEvent, repository) },
+    { method: 'POST', path: '/events/:eventId/unpublish', handler: requireRole(['organizer'], api.unpublishEvent, repository) },
     { method: 'GET', path: '/events', handler: api.searchEvents },
     { method: 'GET', path: '/bookings', handler: requireRole(['attendee'], api.listBookings, repository) },
     { method: 'POST', path: '/bookings', handler: requireRole(['attendee'], api.createBooking, repository) },

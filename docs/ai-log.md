@@ -61,3 +61,91 @@ Result:
 6 tests passed
 0 failed
 So the Build 3 errors are resolved.
+
+## Build 4
+
+### Prompt: Working REST API in memory
+- **What I asked:**
+  Implement Build 4 memory repository behavior, services, mock payment, REST routes, API examples and API-level tests while preserving the later Build 7 authentication implementation.
+- **What came back:**
+  An injectable memory-backed app, legacy `x-user-id` compatibility, mock gateway injection, unpublish support and expanded Build 4 payment/cancellation tests.
+- **What was wrong (or "nothing"):**
+  The initial app factory defaulted to SQLite and role guards required Bearer tokens before Build 4 compatibility was available. Those were corrected. The project also already contained Build 5–7 code, so the implementation used injection and compatibility fallback rather than replacing it.
+
+  ## Implementation complete
+Added and updated Build 4 functionality in dsa-incubator.
+
+## Key changes
+App now defaults to InMemoryRepository
+Added mock payment gateway factory
+Preserved x-user-id compatibility
+Added unpublish event support
+Added seat release for cancelled bookings
+Added INVALID_TRANSITION and PAYMENT_DECLINED codes
+Updated API curl examples
+Added declined, repeated-payment, ownership and cancellation tests
+Recorded implementation details in ai-log.md
+
+## Verification
+29 tests passed
+0 failures
+Build 4 tests: 4 passed
+Build 7 auth tests: 5 passed
+Changed areas
+app.js
+api.js
+guards.js
+memory.js
+bookingService.js
+eventService.js
+mockPaymentGateway.js
+errors.js
+build-4.test.js
+api-examples.md
+ai-log.md
+
+## Build 5
+
+### Prompt: SQLite persistence and oversell fix
+- **What I asked:**
+  Confirm the Build 5 requirements, preserve SQLite persistence and seed data, and ensure 50 simultaneous bookings for one seat produce exactly one success and no oversold tier.
+- **What came back:**
+  The project already had SQLite schema, repository and an atomic `UPDATE`; the remaining gaps were server startup using memory instead of SQLite, transaction consistency for the booking insert, live-database migrations for older tables, and stronger persistence coverage.
+- **What was wrong (or "nothing"):**
+  The first transaction attempt used `DatabaseSync.transaction()`, which is unavailable in this Node version. It was replaced with SQLite-native `BEGIN IMMEDIATE`, `COMMIT`, and `ROLLBACK`. The live database also lacked newer `users.email`, `users.role`, `users.password_hash`, and `events.organizer_id` columns, so startup migration and seed compatibility were added. No JavaScript lock or double check was used.
+
+## Verification
+- Build 5 oversell demo: 1 success, 49 failures, sold = 1, bookings = 1.
+- Build 5 tests: 2 passed, 0 failed.
+- Full suite: 30 passed, 0 failed.
+- Seed script: ran successfully and inserted demo data.
+- Real server: `/health` returned `{"status":"ok"}` and `/api/events` returned persisted SQLite events.
+
+## Build 5 implemented and verified
+Completed
+SQLite-backed real server startup
+Repeatable seed script
+Safe migration for older SQLite databases
+Atomic ticket reservation using SQLite-native transaction commands
+Capacity constraint verification
+Strengthened oversell persistence tests
+Build 5 AI log entry
+Database behaviour
+50 simultaneous bookings: 1 success
+49 failures with SOLD_OUT
+Final sold count: 1
+Final booking count: 1
+Verification
+Build 5 oversell tests: 2 passed
+Full project suite: 30 passed, 0 failed
+Seed script completed successfully
+/health returned {"status":"ok"}
+/api/events returned persisted SQLite data
+Key implementation files
+server.js
+connection.js
+sqlite.js
+seed.js
+oversell-demo.js
+oversell.test.js
+ai-log.md

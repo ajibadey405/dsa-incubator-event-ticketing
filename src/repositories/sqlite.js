@@ -150,13 +150,6 @@ export class SQLiteRepository {
 
   async reserveSeats({ eventId, tierId, userId, quantity }) {
     const tier = await this.getTierByEvent(eventId, tierId);
-    const result = this.db.prepare(
-      'UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity'
-    ).run(quantity, tierId, quantity);
-
-    if (result.changes !== 1) {
-      throw new DomainError('SOLD_OUT', 'Not enough seats remaining.');
-    }
 
     const booking = {
       id: `${eventId}-${tierId}-${userId}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`,
@@ -169,20 +162,36 @@ export class SQLiteRepository {
       reference: newReference(),
     };
 
-    this.db.prepare(
-      'INSERT INTO bookings (id, event_id, tier_id, user_id, quantity, amount_cents, status, reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(
-      booking.id,
-      booking.eventId,
-      booking.tierId,
-      booking.userId,
-      booking.quantity,
-      booking.amountCents,
-      booking.status,
-      booking.reference,
-    );
+    this.db.exec('BEGIN IMMEDIATE');
 
-    return booking;
+    try {
+      const result = this.db.prepare(
+        'UPDATE ticket_tiers SET sold = sold + ? WHERE id = ? AND sold + ? <= capacity'
+      ).run(quantity, tierId, quantity);
+
+      if (result.changes !== 1) {
+        throw new DomainError('SOLD_OUT', 'Not enough seats remaining.');
+      }
+
+      this.db.prepare(
+        'INSERT INTO bookings (id, event_id, tier_id, user_id, quantity, amount_cents, status, reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      ).run(
+        booking.id,
+        booking.eventId,
+        booking.tierId,
+        booking.userId,
+        booking.quantity,
+        booking.amountCents,
+        booking.status,
+        booking.reference,
+      );
+
+      this.db.exec('COMMIT');
+      return booking;
+    } catch (error) {
+      this.db.exec('ROLLBACK');
+      throw error;
+    }
   }
 
   async createUser(user) {
@@ -249,5 +258,17 @@ export class SQLiteRepository {
       status: row.status,
       organizerId: row.organizer_id,
     }));
+  }
+
+  async releaseSeats(eventId, tierId, quantity) {
+    const result = this.db.prepare(
+      'UPDATE ticket_tiers SET sold = MAX(sold - ?, 0) WHERE id = ? AND event_id = ?'
+    ).run(quantity, tierId, eventId);
+
+    if (result.changes !== 1) {
+      throw new DomainError('NOT_FOUND', 'Ticket tier not found.');
+    }
+
+    return this.getTierByEvent(eventId, tierId);
   }
 }
