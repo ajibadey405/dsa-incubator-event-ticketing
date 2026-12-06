@@ -110,5 +110,59 @@ export function createEventService(repository) {
         })),
       };
     },
+
+    async updateEvent(eventId, input, user) {
+      if (!user || user.role !== 'organizer') {
+        throw new DomainError('FORBIDDEN', 'Only organizers can edit events.', 403);
+      }
+
+      const event = await repository.getEvent(eventId);
+      if (!event.organizerId || event.organizerId !== user.id) {
+        throw new DomainError('FORBIDDEN', 'You can only edit your own events.', 403);
+      }
+
+      const startsAt = input.startsAt || input.date;
+      if (!input.title || !input.city || !startsAt) {
+        throw new DomainError('VALIDATION', 'title, city and date are required.', 400);
+      }
+
+      return repository.saveEvent({
+        ...event,
+        title: input.title.trim(),
+        city: input.city.trim(),
+        venue: (input.venue || '').trim(),
+        startsAt,
+      });
+    },
+
+    async updateTier(eventId, tierId, input, user) {
+      if (!user || user.role !== 'organizer') {
+        throw new DomainError('FORBIDDEN', 'Only organizers can edit ticket tiers.', 403);
+      }
+
+      const event = await repository.getEvent(eventId);
+      if (!event.organizerId || event.organizerId !== user.id) {
+        throw new DomainError('FORBIDDEN', 'You can only edit tiers for your own events.', 403);
+      }
+
+      const tier = await repository.getTierByEvent(eventId, tierId);
+      const priceCents = input.priceCents ?? input.price;
+      const name = typeof input.name === 'string' ? input.name.trim() : '';
+      const capacity = Number(input.capacity);
+
+      if (!name || !Number.isInteger(priceCents) || priceCents < 0) {
+        throw new DomainError('VALIDATION', 'Tier name and a non-negative whole-cents price are required.', 400);
+      }
+      if (!Number.isInteger(capacity) || capacity < tier.sold) {
+        throw new DomainError('VALIDATION', 'Capacity cannot be less than tickets already sold.', 400);
+      }
+
+      return repository.saveTier({
+        ...tier,
+        name,
+        price: priceCents,
+        capacity,
+      });
+    },
   };
 }

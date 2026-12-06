@@ -1,4 +1,4 @@
-import { createBooking, getEvent, joinWaitlist, pay } from '../api.js';
+import { createBooking, getEvent, getCurrentUser, joinWaitlist, pay } from '../api.js';
 import { getToken } from '../session.js';
 import { el, formatPriceCents } from '../ui.js';
 
@@ -105,6 +105,17 @@ async function renderEvent() {
             if (!getToken()) {
               const returnUrl = `./event.html${window.location.search || `?id=${encodeURIComponent(event.id)}&apply=1`}`;
               window.location.href = `./login.html?return=${encodeURIComponent(returnUrl)}`;
+              return;
+            }
+
+            try {
+              const user = await getCurrentUser();
+              if (user.role !== 'attendee') {
+                showPageError('Only attendee accounts can buy tickets.');
+                return;
+              }
+            } catch (error) {
+              showPageError(error.message || 'Could not verify your account.');
               return;
             }
 

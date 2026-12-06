@@ -557,11 +557,32 @@ a:focus-visible {
   outline: 1px solid var(--teal);
 }
 
+.organizer-heading { align-items: center; }
+.organizer-create-form,
+.organizer-events,
+.organizer-attendees { display: grid; gap: 16px; }
+.organizer-tier-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.organizer-event-card { display: grid; gap: 14px; border-top: 1px solid var(--border); padding-top: 16px; }
+.organizer-event-header { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+.organizer-event-header h3 { margin: 0 0 4px; }
+.organizer-event-header p { margin: 0; }
+.organizer-edit-form { display: grid; gap: 12px; }
+.organizer-edit-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.organizer-tier-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.organizer-tier-card { min-height: 0; padding: 14px; }
+.organizer-tier-edit { display: grid; gap: 8px; margin-top: 12px; }
+.organizer-tier-edit input { min-height: 40px; }
+.attendee-registration { display: grid; grid-template-columns: 1fr 1.4fr; gap: 12px; border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+.attendee-registration p { margin: 4px 0; }
+.attendee-registration code { display: block; overflow-wrap: anywhere; color: var(--primary-dark); }
+
 @media (max-width: 900px) {
   .discovery-hero { grid-template-columns: minmax(0, 1fr) 150px; }
   .hero-mark { width: 150px; height: 150px; }
   .filters-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .event-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .organizer-edit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .organizer-tier-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 640px) {
@@ -594,6 +615,11 @@ a:focus-visible {
   .page-button { min-height: 40px; }
   .pagination .page-button:nth-of-type(4),
   .pagination .page-button:nth-of-type(5) { display: none; }
+  .organizer-tier-grid,
+  .organizer-edit-grid,
+  .organizer-tier-list { grid-template-columns: 1fr; }
+  .organizer-event-header,
+  .attendee-registration { grid-template-columns: 1fr; flex-direction: column; }
 }
 
 @media (max-width: 640px) {

@@ -239,8 +239,12 @@ export function createApi(repository, paymentGateway = createMockPaymentGateway(
     async listOwnedEvents(req, res) {
       try {
         const events = await repository.listOwnedEventsForOrganizer(req.user.id);
+        const eventsWithTiers = await Promise.all(events.map(async (event) => {
+          const tiers = await repository.listTiersForEvent(event.id);
+          return { ...event, tiers };
+        }));
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ events }));
+        res.end(JSON.stringify({ events: eventsWithTiers }));
       } catch (error) {
         sendError(res, error);
       }
@@ -254,6 +258,38 @@ export function createApi(repository, paymentGateway = createMockPaymentGateway(
         }
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ booking }));
+      } catch (error) {
+        sendError(res, error);
+      }
+    },
+
+    async updateEvent(req, res, params) {
+      try {
+        const body = await readJson(req);
+        const event = await eventService.updateEvent(params.eventId, body, req.user);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ event }));
+      } catch (error) {
+        sendError(res, error);
+      }
+    },
+
+    async updateTier(req, res, params) {
+      try {
+        const body = await readJson(req);
+        const tier = await eventService.updateTier(params.eventId, params.tierId, body, req.user);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ tier }));
+      } catch (error) {
+        sendError(res, error);
+      }
+    },
+
+    async listAttendeeRegistrations(req, res) {
+      try {
+        const registrations = await repository.listAttendeeRegistrationsForOrganizer(req.user.id);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ registrations }));
       } catch (error) {
         sendError(res, error);
       }

@@ -154,6 +154,9 @@ export function createApp({ repository = new InMemoryRepository(), paymentGatewa
     { method: 'POST', path: '/checkin', handler: requireRole(['staff'], api.checkin, repository) },
     { method: 'GET', path: '/my/events', handler: requireRole(['organizer'], api.listOwnedEvents, repository) },
     { method: 'GET', path: '/bookings/:reference', handler: requireRole(['attendee'], api.getBooking, repository) },
+    { method: 'PUT', path: '/events/:eventId', handler: requireRole(['organizer'], api.updateEvent, repository) },
+    { method: 'PUT', path: '/events/:eventId/tiers/:tierId', handler: requireRole(['organizer'], api.updateTier, repository) },
+    { method: 'GET', path: '/my/attendees', handler: requireRole(['organizer'], api.listAttendeeRegistrations, repository) },
   ]);
 
   const loginLimiter = createRateLimiter({ limit: 10, windowMs: 60 * 1000 });

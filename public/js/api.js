@@ -143,3 +143,24 @@ export async function listMyEvents() {
   const result = await fetchJson('/api/my/events');
   return result.events || [];
 }
+
+export async function updateEvent(eventId, payload) {
+  const result = await fetchJson(`/api/events/${encodeURIComponent(eventId)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  return result.event;
+}
+
+export async function updateTier(eventId, tierId, payload) {
+  const result = await fetchJson(`/api/events/${encodeURIComponent(eventId)}/tiers/${encodeURIComponent(tierId)}`, {
+    method: 'PUT',
+    body: JSON.stringify(payload),
+  });
+  return result.tier;
+}
+
+export async function listMyAttendees() {
+  const result = await fetchJson('/api/my/attendees');
+  return result.registrations || [];
+}

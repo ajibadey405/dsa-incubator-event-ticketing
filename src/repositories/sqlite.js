@@ -262,6 +262,41 @@ export class SQLiteRepository {
     }));
   }
 
+  async listAttendeeRegistrationsForOrganizer(organizerId) {
+    const rows = this.db.prepare(`
+      SELECT b.id, b.reference, b.event_id, b.tier_id, b.quantity,
+             b.amount_cents, b.status, b.created_at,
+             e.title AS event_title, e.starts_at,
+             t.name AS tier_name,
+             u.id AS attendee_id, u.name AS attendee_name, u.email AS attendee_email
+      FROM bookings b
+      JOIN events e ON e.id = b.event_id
+      JOIN ticket_tiers t ON t.id = b.tier_id
+      JOIN users u ON u.id = b.user_id
+      WHERE e.organizer_id = ?
+      ORDER BY b.created_at DESC, b.rowid DESC
+    `).all(organizerId);
+
+    return rows.map((row) => ({
+      bookingId: row.id,
+      reference: row.reference,
+      eventId: row.event_id,
+      eventTitle: row.event_title,
+      startsAt: row.starts_at,
+      tierId: row.tier_id,
+      tierName: row.tier_name,
+      quantity: row.quantity,
+      amountCents: row.amount_cents,
+      status: row.status,
+      registeredAt: row.created_at,
+      attendee: {
+        id: row.attendee_id,
+        name: row.attendee_name,
+        email: row.attendee_email,
+      },
+    }));
+  }
+
   async releaseSeats(eventId, tierId, quantity) {
     const result = this.db.prepare(
       'UPDATE ticket_tiers SET sold = MAX(sold - ?, 0) WHERE id = ? AND event_id = ?'

@@ -261,4 +261,35 @@ export class InMemoryRepository {
     this.bookingsByReference.set(reference, updated);
     return true;
   }
+
+  async listOwnedEventsForOrganizer(organizerId) {
+    return [...this.events.values()].filter((event) => event.organizerId === organizerId);
+  }
+
+  async listAttendeeRegistrationsForOrganizer(organizerId) {
+    const ownedEventIds = new Set(
+      [...this.events.values()].filter((event) => event.organizerId === organizerId).map((event) => event.id)
+    );
+
+    return [...this.bookings.values()].flatMap((booking) => {
+      if (!ownedEventIds.has(booking.eventId)) return [];
+      const event = this.events.get(booking.eventId);
+      const tier = this.tiers.get(booking.tierId);
+      const attendee = this.users.get(booking.userId);
+      return [{
+        bookingId: booking.id,
+        reference: booking.reference,
+        eventId: booking.eventId,
+        eventTitle: event?.title,
+        startsAt: event?.startsAt,
+        tierId: booking.tierId,
+        tierName: tier?.name,
+        quantity: booking.quantity,
+        amountCents: booking.amountCents,
+        status: booking.status,
+        registeredAt: booking.createdAt ?? null,
+        attendee: attendee ? { id: attendee.id, name: attendee.name, email: attendee.email } : null,
+      }];
+    });
+  }
 }
