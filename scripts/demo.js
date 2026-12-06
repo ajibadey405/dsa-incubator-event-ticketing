@@ -10,6 +10,8 @@ import {
 const store = createStore();
 const event = createEvent(store, {
   name: 'Sunset Jazz Night',
+  city: 'Lagos',
+  venue: 'The Jazz Arena',
   date: '2026-11-15',
 });
 

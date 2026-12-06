@@ -1,7 +1,18 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const DEFAULT_TOKEN_TTL_MS = 60 * 60 * 1000;
-const JWT_SECRET = process.env.JWT_SECRET || 'development-secret-change-me';
+const JWT_SECRET = process.env.JWT_SECRET
+  || (process.env.NODE_ENV === 'production' ? null : 'development-secret-change-me');
+
+function getJwtSecret() {
+  if (!JWT_SECRET) {
+    throw Object.assign(new Error('JWT_SECRET environment variable is required.'), {
+      code: 'SERVER_CONFIGURATION',
+      statusCode: 500,
+    });
+  }
+  return JWT_SECRET;
+}
 
 function encodeBase64Url(value) {
   return Buffer.from(value)
@@ -19,7 +30,7 @@ function signPayload(header, payload) {
   const encodedHeader = encodeBase64Url(JSON.stringify(header));
   const encodedPayload = encodeBase64Url(JSON.stringify(payload));
   const signingInput = `${encodedHeader}.${encodedPayload}`;
-  const signature = createHmac('sha256', JWT_SECRET).update(signingInput).digest('base64');
+  const signature = createHmac('sha256', getJwtSecret()).update(signingInput).digest('base64');
   return `${signingInput}.${signature.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')}`;
 }
 
@@ -28,7 +39,7 @@ function verifySignature(token) {
   if (!headerPart || !payloadPart || !signaturePart) return false;
 
   const signingInput = `${headerPart}.${payloadPart}`;
-  const expectedSignature = createHmac('sha256', JWT_SECRET).update(signingInput).digest('base64');
+  const expectedSignature = createHmac('sha256', getJwtSecret()).update(signingInput).digest('base64');
   const normalizedExpected = expectedSignature.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
   const actualSignature = Buffer.from(signaturePart, 'utf8');
   const expectedBuffer = Buffer.from(normalizedExpected, 'utf8');
