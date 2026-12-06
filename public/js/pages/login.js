@@ -1,11 +1,19 @@
 import { login } from '../api.js';
-import { saveToken, getToken } from '../session.js';
+import { saveToken, getToken, userFromToken } from '../session.js';
 
 const form = document.querySelector('#login-form');
 const status = document.querySelector('#login-status');
 
-if (getToken()) {
-  window.location.href = './tickets.html';
+const roleDestination = (role) => {
+  if (role === 'organizer') return './organizer.html';
+  if (role === 'staff') return './checkin.html';
+  return './tickets.html';
+};
+
+const existingToken = getToken();
+if (existingToken) {
+  const payload = userFromToken();
+  window.location.replace(roleDestination(payload?.role));
 }
 
 form?.addEventListener('submit', async (event) => {
@@ -26,14 +34,14 @@ form?.addEventListener('submit', async (event) => {
     saveToken(result.token);
     status.textContent = 'Login successful.';
     status.className = 'success-message';
-    setTimeout(() => {
-      window.location.href = './tickets.html';
+    window.setTimeout(() => {
+      window.location.replace(roleDestination(result.user?.role));
     }, 300);
   } catch (error) {
     status.textContent = error.message || 'Login failed.';
     status.className = 'error-message';
   } finally {
-    const button = form?.querySelector('button[type="submit"]');
-    if (button) { button.disabled = false; button.textContent = 'Login'; }
+    const submitButton = form?.querySelector('button[type="submit"]');
+    if (submitButton) { submitButton.disabled = false; submitButton.textContent = 'Login'; }
   }
 });

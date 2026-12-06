@@ -47,7 +47,13 @@ async function serveStaticFile(requestPath, response) {
 
   try {
     const content = await readFile(safePath);
-    const type = safePath.endsWith('.html') ? 'text/html; charset=utf-8' : 'application/octet-stream';
+    let type = 'application/octet-stream';
+    if (safePath.endsWith('.html')) type = 'text/html; charset=utf-8';
+    if (safePath.endsWith('.css')) type = 'text/css; charset=utf-8';
+    if (safePath.endsWith('.js')) type = 'text/javascript; charset=utf-8';
+    if (safePath.endsWith('.json')) type = 'application/json; charset=utf-8';
+    if (safePath.endsWith('.svg')) type = 'image/svg+xml';
+    if (safePath.endsWith('.png')) type = 'image/png';
     response.statusCode = 200;
     response.setHeader('Content-Type', type);
     response.setHeader('Content-Length', content.length);

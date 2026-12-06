@@ -14,20 +14,20 @@
     </header>
 
     <main class="page-wrap">
-      <section class="filters-panel" style="max-width: 520px; margin: 0 auto;">
+      <section class="filters-panel auth-card">
         <h1>Sign up</h1>
         <form id="signup-form">
           <label class="field-label">
             Name
-            <input id="signup-name" type="text" required />
+            <input id="signup-name" type="text" autocomplete="name" required />
           </label>
           <label class="field-label">
             Email
-            <input id="signup-email" type="email" required />
+            <input id="signup-email" type="email" autocomplete="email" required />
           </label>
           <label class="field-label">
             Password
-            <input id="signup-password" type="password" minlength="8" required />
+            <input id="signup-password" type="password" minlength="8" autocomplete="new-password" required />
           </label>
           <label class="field-label">
             Role

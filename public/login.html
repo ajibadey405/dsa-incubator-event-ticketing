@@ -14,16 +14,16 @@
     </header>
 
     <main class="page-wrap">
-      <section class="filters-panel" style="max-width: 480px; margin: 0 auto;">
+      <section class="filters-panel auth-card">
         <h1>Login</h1>
         <form id="login-form">
           <label class="field-label">
             Email
-            <input id="login-email" type="email" required />
+            <input id="login-email" type="email" autocomplete="email" required />
           </label>
           <label class="field-label">
             Password
-            <input id="login-password" type="password" required />
+            <input id="login-password" type="password" autocomplete="current-password" required />
           </label>
           <button type="submit" class="primary-button">Login</button>
         </form>

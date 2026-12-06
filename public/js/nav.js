@@ -14,20 +14,33 @@ async function buildNav() {
 
   links.replaceChildren();
 
+  const currentPage = window.location.pathname.split('/').pop() || 'index.html';
+  const addRoleLink = (href, text) => {
+    const link = addLink(links, href, text);
+    if (href.endsWith(currentPage)) link.classList.add('nav-active');
+  };
+
   if (!getToken()) {
     const login = document.createElement('a');
     login.href = './login.html';
     login.className = 'nav-login';
+    if (currentPage === 'login.html') login.classList.add('nav-active');
     login.textContent = 'Login';
     links.appendChild(login);
+
+    const signup = document.createElement('a');
+    signup.href = './signup.html';
+    signup.textContent = 'Sign up';
+    if (currentPage === 'signup.html') signup.classList.add('nav-active');
+    links.appendChild(signup);
     return;
   }
 
   try {
     const user = await getCurrentUser();
-    if (user.role === 'attendee') addLink(links, './tickets.html', 'My tickets');
-    if (user.role === 'organizer') addLink(links, './organizer.html', 'My events');
-    if (user.role === 'staff') addLink(links, './checkin.html', 'Check-in');
+    if (user.role === 'attendee') addRoleLink('./tickets.html', 'My tickets');
+    if (user.role === 'organizer') addRoleLink('./organizer.html', 'My events');
+    if (user.role === 'staff') addRoleLink('./checkin.html', 'Check-in');
 
     const userLabel = document.createElement('span');
     userLabel.className = 'nav-user';
@@ -44,6 +57,7 @@ async function buildNav() {
     });
     links.appendChild(logout);
   } catch {
+    clearToken();
     const login = document.createElement('a');
     login.href = './login.html';
     login.className = 'nav-login';
@@ -57,6 +71,7 @@ function addLink(container, href, text) {
   link.href = href;
   link.textContent = text;
   container.appendChild(link);
+  return link;
 }
 
 buildNav();
