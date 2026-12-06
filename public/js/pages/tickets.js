@@ -87,23 +87,6 @@ async function loadTickets() {
       }
 
       list.appendChild(item);
-
-      if (qrContainer && typeof window.QRCode === 'function') {
-        try {
-          new window.QRCode(qrContainer, {
-            text: booking.ticketToken,
-            width: 220,
-            height: 220,
-            colorDark: '#0f172a',
-            colorLight: '#ffffff',
-            correctLevel: window.QRCode.CorrectLevel.M,
-          });
-          qrContainer.setAttribute('role', 'img');
-          qrContainer.setAttribute('aria-label', `QR code for ticket ${booking.reference}`);
-        } catch (error) {
-          qrContainer.replaceChildren(el('p', { className: 'error-message', text: 'QR code could not be generated.' }));
-        }
-      }
     }
 
     root.replaceChildren(
@@ -126,6 +109,34 @@ async function loadTickets() {
         list,
       ])
     );
+
+    window.requestAnimationFrame(() => {
+      root.querySelectorAll('[data-ticket-qr]').forEach((container) => {
+        const booking = bookings.find((entry) => entry.reference === container.dataset.ticketQr);
+        if (!booking?.ticketToken) return;
+
+        try {
+          if (typeof window.QRCode !== 'function') {
+            container.replaceChildren(el('p', { className: 'error-message', text: 'QR library unavailable.' }));
+            return;
+          }
+
+          container.replaceChildren();
+          new window.QRCode(container, {
+            text: booking.ticketToken,
+            width: 220,
+            height: 220,
+            colorDark: '#0f172a',
+            colorLight: '#ffffff',
+            correctLevel: window.QRCode.CorrectLevel.H,
+          });
+          container.setAttribute('role', 'img');
+          container.setAttribute('aria-label', `QR code for ticket ${booking.reference}`);
+        } catch {
+          container.replaceChildren(el('p', { className: 'error-message', text: 'QR code could not be generated.' }));
+        }
+      });
+    });
 
     // Load waitlist offers
     let offers = [];

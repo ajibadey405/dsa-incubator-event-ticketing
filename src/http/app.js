@@ -56,6 +56,9 @@ async function serveStaticFile(requestPath, response) {
     if (safePath.endsWith('.png')) type = 'image/png';
     response.statusCode = 200;
     response.setHeader('Content-Type', type);
+    response.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    response.setHeader('Pragma', 'no-cache');
+    response.setHeader('Expires', '0');
     response.setHeader('Content-Length', content.length);
     response.end(content);
   } catch {
