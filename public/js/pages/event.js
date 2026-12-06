@@ -1,8 +1,10 @@
 import { createBooking, getEvent, joinWaitlist, pay } from '../api.js';
+import { getToken } from '../session.js';
 import { el, formatPriceCents } from '../ui.js';
 
 const params = new URLSearchParams(window.location.search);
 const eventId = params.get('id');
+const applyMode = params.get('apply') === '1';
 const root = document.querySelector('#event-root');
 let countdownTimer = null;
 
@@ -63,6 +65,11 @@ async function renderEvent() {
 
     const tierList = document.querySelector('#tier-list');
 
+    if (applyMode) {
+      tierList?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      tierList?.classList.add('application-ready');
+    }
+
     event.tiers.forEach((tier) => {
       const seatsLeft = Math.max(0, tier.capacity - tier.sold);
       const soldOut = seatsLeft === 0;
@@ -94,6 +101,12 @@ async function renderEvent() {
           disabled: soldOut ? 'disabled' : null,
           onClick: async () => {
             if (soldOut) return;
+
+            if (!getToken()) {
+              const returnUrl = `./event.html${window.location.search || `?id=${encodeURIComponent(event.id)}&apply=1`}`;
+              window.location.href = `./login.html?return=${encodeURIComponent(returnUrl)}`;
+              return;
+            }
 
             const input = document.querySelector(`#${quantityId}`);
             const quantity = clampQuantity(input, seatsLeft);

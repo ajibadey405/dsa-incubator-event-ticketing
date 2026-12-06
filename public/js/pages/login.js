@@ -10,10 +10,13 @@ const roleDestination = (role) => {
   return './tickets.html';
 };
 
+const returnParam = new URLSearchParams(window.location.search).get('return') || '';
+const safeReturnUrl = /^\.\/[^#\s]+/.test(returnParam) ? returnParam : '';
+
 const existingToken = getToken();
 if (existingToken) {
   const payload = userFromToken();
-  window.location.replace(roleDestination(payload?.role));
+  window.location.replace(payload?.role === 'attendee' && safeReturnUrl ? safeReturnUrl : roleDestination(payload?.role));
 }
 
 form?.addEventListener('submit', async (event) => {
@@ -35,7 +38,11 @@ form?.addEventListener('submit', async (event) => {
     status.textContent = 'Login successful.';
     status.className = 'success-message';
     window.setTimeout(() => {
-      window.location.replace(roleDestination(result.user?.role));
+      if (result.user?.role === 'attendee' && safeReturnUrl) {
+        window.location.replace(safeReturnUrl);
+      } else {
+        window.location.replace(roleDestination(result.user?.role));
+      }
     }, 300);
   } catch (error) {
     status.textContent = error.message || 'Login failed.';

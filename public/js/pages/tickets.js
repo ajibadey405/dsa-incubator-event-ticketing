@@ -34,6 +34,10 @@ async function loadTickets() {
 
     const list = el('div', { className: 'event-list' });
     for (const booking of bookings) {
+      const qrContainer = booking.status === 'paid' && booking.ticketToken
+        ? el('div', { className: 'ticket-qr', dataset: { ticketQr: booking.reference } })
+        : null;
+
       const item = el('article', { className: 'event-card' }, [
         el('span', { className: 'event-city', text: booking.status }),
         el('h2', { text: `Reference: ${booking.reference}` }),
@@ -41,9 +45,10 @@ async function loadTickets() {
         el('p', { text: `Amount: ${formatPriceCents(booking.amountCents)}` }),
         booking.status === 'paid' && booking.ticketToken
           ? el('div', { className: 'ticket-token-card' }, [
-              el('strong', { text: 'Signed ticket code' }),
+              el('strong', { text: 'Signed ticket QR' }),
+              qrContainer,
               el('code', { text: booking.ticketToken }),
-              el('p', { className: 'muted', text: 'Vendored public/js/qr.js is not present, so a visual QR image cannot be generated yet.' })
+              el('p', { className: 'muted', text: 'Present this QR code or signed ticket code at check-in.' })
             ])
           : null,
       ]);
@@ -82,6 +87,23 @@ async function loadTickets() {
       }
 
       list.appendChild(item);
+
+      if (qrContainer && typeof window.QRCode === 'function') {
+        try {
+          new window.QRCode(qrContainer, {
+            text: booking.ticketToken,
+            width: 220,
+            height: 220,
+            colorDark: '#0f172a',
+            colorLight: '#ffffff',
+            correctLevel: window.QRCode.CorrectLevel.M,
+          });
+          qrContainer.setAttribute('role', 'img');
+          qrContainer.setAttribute('aria-label', `QR code for ticket ${booking.reference}`);
+        } catch (error) {
+          qrContainer.replaceChildren(el('p', { className: 'error-message', text: 'QR code could not be generated.' }));
+        }
+      }
     }
 
     root.replaceChildren(

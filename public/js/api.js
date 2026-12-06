@@ -1,14 +1,26 @@
 import { fetchJson } from './session.js';
 
 export async function listEvents(criteria = {}) {
+  const result = await listEventsPage(criteria);
+  return result.events;
+}
+
+export async function listEventsPage(criteria = {}) {
   const params = new URLSearchParams();
   if (criteria.q) params.set('q', criteria.q);
   if (criteria.city) params.set('city', criteria.city);
   if (criteria.maxPriceCents !== undefined) params.set('maxPriceCents', String(criteria.maxPriceCents));
   if (criteria.sortBy) params.set('sortBy', criteria.sortBy);
+  if (criteria.limit) params.set('limit', String(criteria.limit));
+  if (criteria.offset !== undefined) params.set('offset', String(criteria.offset));
 
   const result = await fetchJson(`/api/events?${params.toString()}`);
-  return result.events || [];
+  return {
+    events: result.events || [],
+    total: Number(result.total || 0),
+    limit: Number(result.limit || criteria.limit || 12),
+    offset: Number(result.offset || 0),
+  };
 }
 
 export async function getEvent(id) {
