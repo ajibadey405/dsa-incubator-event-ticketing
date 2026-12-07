@@ -21,18 +21,6 @@ async function buildNav() {
   };
 
   if (!getToken()) {
-    const login = document.createElement('a');
-    login.href = './login.html';
-    login.className = 'nav-login';
-    if (currentPage === 'login.html') login.classList.add('nav-active');
-    login.textContent = 'Login';
-    links.appendChild(login);
-
-    const signup = document.createElement('a');
-    signup.href = './signup.html';
-    signup.textContent = 'Sign up';
-    if (currentPage === 'signup.html') signup.classList.add('nav-active');
-    links.appendChild(signup);
     return;
   }
 
@@ -58,11 +46,6 @@ async function buildNav() {
     links.appendChild(logout);
   } catch {
     clearToken();
-    const login = document.createElement('a');
-    login.href = './login.html';
-    login.className = 'nav-login';
-    login.textContent = 'Login';
-    links.appendChild(login);
   }
 }
 

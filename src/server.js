@@ -7,6 +7,15 @@ import { runMaintenance } from './jobs/maintenance.js';
 
 const clock = createClock();
 const repository = new SQLiteRepository();
+
+const seededEventCount = repository.db.prepare(
+  "SELECT COUNT(*) AS count FROM events WHERE id LIKE 'dsa-ng-%'"
+).get().count;
+
+if (seededEventCount === 0) {
+  await import('../scripts/seed.js');
+}
+
 const app = createApp({ repository });
 const waitlistService = createWaitlistService(repository, clock);
 

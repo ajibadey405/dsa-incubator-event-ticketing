@@ -1,11 +1,19 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+
+const localTicketSecretKey = Symbol.for('dsa-incubator.ticket-signing-secret');
 
 function getTicketSecret() {
   const secret = process.env.TICKET_SIGNING_SECRET;
-  if (!secret) {
-    throw new Error('TICKET_SIGNING_SECRET environment variable is required.');
+  if (secret) return secret;
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('TICKET_SIGNING_SECRET environment variable is required in production.');
   }
-  return secret;
+
+  if (!globalThis[localTicketSecretKey]) {
+    globalThis[localTicketSecretKey] = randomBytes(32).toString('base64url');
+  }
+  return globalThis[localTicketSecretKey];
 }
 
 function encode(value) {
