@@ -88,8 +88,7 @@ If it is lower, install the current LTS from https://nodejs.org and open a new t
 ### 2. Get the code
 
 ```bash
-git clone https://github.com/dejibimbolaAyo/das-2026-capstone-project.git
-cd das-2026-capstone-project
+git clone https://github.com/ajibadey405/dsa-incubator-event-ticketing.git
 ```
 
 There is nothing to `npm install`. The project uses no outside packages.
